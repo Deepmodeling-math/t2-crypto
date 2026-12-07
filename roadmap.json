@@ -20,6 +20,38 @@
         "T2Crypto.Proofs.sis_monotone_bound",
         "T2Crypto.Proofs.lwe_noise_free_is_sample"
       ],
+      "bindings": [
+        {
+          "target_prop": "∀ {m : ℕ}, T2Crypto.l1Norm (0 : Fin m → ℤ) = 0",
+          "proof_decl": "T2Crypto.Proofs.l1Norm_zero",
+          "proof_aliases": [],
+          "reduction_decls": []
+        },
+        {
+          "target_prop": "∀ {m : ℕ}, T2Crypto.l2NormSq (0 : Fin m → ℤ) = 0",
+          "proof_decl": "T2Crypto.Proofs.l2NormSq_zero",
+          "proof_aliases": [],
+          "reduction_decls": []
+        },
+        {
+          "target_prop": "∀ {n m q : ℕ} (A : Fin n → Fin m → ZMod q), T2Crypto.IsQaryLatticeMem A 0",
+          "proof_decl": "T2Crypto.Proofs.zero_mem_qaryLattice",
+          "proof_aliases": [],
+          "reduction_decls": []
+        },
+        {
+          "target_prop": "∀ {n m q : ℕ} (A : Fin n → Fin m → ZMod q) {β₁ β₂ : ℕ}, β₁ ≤ β₂ → ∀ {x : Fin m → ℤ}, T2Crypto.IsSISSolution A β₁ x → T2Crypto.IsSISSolution A β₂ x",
+          "proof_decl": "T2Crypto.Proofs.sis_monotone_bound",
+          "proof_aliases": [],
+          "reduction_decls": []
+        },
+        {
+          "target_prop": "∀ {n q : ℕ} (s a : Fin n → ZMod q) (B : ℕ), T2Crypto.IsLWESample s B a (T2Crypto.lweInner a s)",
+          "proof_decl": "T2Crypto.Proofs.lwe_noise_free_is_sample",
+          "proof_aliases": [],
+          "reduction_decls": []
+        }
+      ],
       "status": "DONE",
       "owner": "Osgood001"
     },
@@ -32,6 +64,19 @@
       ],
       "declarations": [
         "T2Crypto.Proofs.m1_qary_lattice_subgroup"
+      ],
+      "bindings": [
+        {
+          "target_prop": "T2Crypto.M1_QaryLatticeSubgroupProp",
+          "proof_decl": "T2Crypto.Proofs.m1_qary_lattice_subgroup",
+          "proof_aliases": [
+            "T2Crypto.Proofs.m1"
+          ],
+          "reduction_decls": [
+            "T2Crypto.Proofs.M1_reduce",
+            "T2Crypto.Proofs.m1_reduce"
+          ]
+        }
       ],
       "status": "OPEN",
       "owner": null
@@ -46,6 +91,19 @@
       "declarations": [
         "T2Crypto.Proofs.m2_norm_inequalities"
       ],
+      "bindings": [
+        {
+          "target_prop": "T2Crypto.M2_NormInequalitiesProp",
+          "proof_decl": "T2Crypto.Proofs.m2_norm_inequalities",
+          "proof_aliases": [
+            "T2Crypto.Proofs.m2"
+          ],
+          "reduction_decls": [
+            "T2Crypto.Proofs.M2_reduce",
+            "T2Crypto.Proofs.m2_reduce"
+          ]
+        }
+      ],
       "status": "OPEN",
       "owner": null
     },
@@ -58,6 +116,19 @@
       ],
       "declarations": [
         "T2Crypto.Proofs.m3_pigeonhole_sis_existence"
+      ],
+      "bindings": [
+        {
+          "target_prop": "T2Crypto.M3_PigeonholeSISExistenceProp",
+          "proof_decl": "T2Crypto.Proofs.m3_pigeonhole_sis_existence",
+          "proof_aliases": [
+            "T2Crypto.Proofs.m3"
+          ],
+          "reduction_decls": [
+            "T2Crypto.Proofs.M3_reduce",
+            "T2Crypto.Proofs.m3_reduce"
+          ]
+        }
       ],
       "status": "OPEN",
       "owner": null
@@ -72,6 +143,19 @@
       "declarations": [
         "T2Crypto.Proofs.m4_lwe_linear_homomorphism"
       ],
+      "bindings": [
+        {
+          "target_prop": "T2Crypto.M4_LWELinearHomomorphismProp",
+          "proof_decl": "T2Crypto.Proofs.m4_lwe_linear_homomorphism",
+          "proof_aliases": [
+            "T2Crypto.Proofs.m4"
+          ],
+          "reduction_decls": [
+            "T2Crypto.Proofs.M4_reduce",
+            "T2Crypto.Proofs.m4_reduce"
+          ]
+        }
+      ],
       "status": "OPEN",
       "owner": null
     },
@@ -85,6 +169,19 @@
       ],
       "declarations": [
         "T2Crypto.Proofs.m5_sis_euclidean_existence"
+      ],
+      "bindings": [
+        {
+          "target_prop": "T2Crypto.MainTheoremStatement",
+          "proof_decl": "T2Crypto.Proofs.m5_sis_euclidean_existence",
+          "proof_aliases": [
+            "T2Crypto.Proofs.m5"
+          ],
+          "reduction_decls": [
+            "T2Crypto.Proofs.M5_reduce",
+            "T2Crypto.Proofs.m5_reduce"
+          ]
+        }
       ],
       "status": "OPEN",
       "owner": null

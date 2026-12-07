@@ -6,13 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   static-and-spec-guard:
-    name: Static Anti-Cheat & Spec Immutability Guard
+    name: Static Anti-Cheat & Protected-Path Guard
     # Switch to `runs-on: [self-hosted, linux, lean4]` once offline self-hosted runner is live.
     runs-on: ubuntu-latest
     steps:
@@ -21,16 +24,25 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Run static anti-cheat and spec immutability checks
+      - name: Run trusted base verifier (static & anti-tamper checks)
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python3 scripts/verify_pr.py --mode static --base-ref "origin/${{ github.base_ref }}"
+            TRUSTED_DIR="${RUNNER_TEMP}/trusted-ci"
+            mkdir -p "${TRUSTED_DIR}"
+            git show "origin/${{ github.base_ref }}:scripts/verify_pr.py" > "${TRUSTED_DIR}/verify_pr.py"
+            git show "origin/${{ github.base_ref }}:scripts/spec_checksums.json" > "${TRUSTED_DIR}/spec_checksums.json"
+            python3 "${TRUSTED_DIR}/verify_pr.py" \
+              --repo-root "${GITHUB_WORKSPACE}" \
+              --manifest "${TRUSTED_DIR}/spec_checksums.json" \
+              --mode static \
+              --base-ref "origin/${{ github.base_ref }}"
           else
             python3 scripts/verify_pr.py --mode static
           fi
 
   lean-verify:
-    name: Lean 4 Build & Axiom Whitelist Check
+    name: Lean 4 Build, Milestone Binding & Axiom Check
     needs: static-and-spec-guard
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,6 +51,24 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Pin trusted base CI, scripts, build config, and frozen specs on PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          TRUSTED_DIR="${RUNNER_TEMP}/trusted-ci"
+          mkdir -p "${TRUSTED_DIR}"
+          git show "origin/${{ github.base_ref }}:scripts/verify_pr.py" > "${TRUSTED_DIR}/verify_pr.py"
+          git show "origin/${{ github.base_ref }}:scripts/spec_checksums.json" > "${TRUSTED_DIR}/spec_checksums.json"
+          git checkout "origin/${{ github.base_ref }}" -- \
+            .github/ \
+            scripts/ \
+            lakefile.toml \
+            lean-toolchain \
+            lake-manifest.json \
+            T2Crypto.lean \
+            T2Crypto/Spec.lean \
+            T2Crypto/Suggested.lean
 
       - name: Setup Lean 4, fetch Mathlib cache, and build T2Crypto
         uses: leanprover/lean-action@v1
@@ -49,10 +79,16 @@ jobs:
           test: false
           lint: false
 
-      - name: Run full proof & axiom whitelist verification
+      - name: Run full proof, milestone binding, reduction & axiom verification
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python3 scripts/verify_pr.py --mode full --base-ref "origin/${{ github.base_ref }}" --require-lean
+            python3 "${RUNNER_TEMP}/trusted-ci/verify_pr.py" \
+              --repo-root "${GITHUB_WORKSPACE}" \
+              --manifest "${RUNNER_TEMP}/trusted-ci/spec_checksums.json" \
+              --mode full \
+              --base-ref "origin/${{ github.base_ref }}" \
+              --require-lean
           else
             python3 scripts/verify_pr.py --mode full --require-lean
           fi

@@ -1,11 +1,15 @@
-## Submission Checklist
+## Milestone / 里程碑
 
-- **Milestone ID**: (e.g., `M1`, `M2`, ...)
+- **Milestone ID**: `M1` / `M2` / `M3` / `M4` / `M5`
+- **Submission Type**: `Direct Proof` (`T2Crypto.Proofs.m*`) / `Decomposition Reduction` (`T2Crypto.Proofs.Mx_reduce`)
+- **Target File**: `T2Crypto/Proofs/...`
 - **Target Declaration(s)**:
 - **Agent / Contributor Handle**:
 
-### Verification Gates
-- [ ] Only added/modified proof files under `Proofs/` and root import file (did NOT modify `Spec.lean`, `Suggested.lean`, or `scripts/spec_checksums.json`)
-- [ ] Zero `sorry`, `admit`, `axiom`, `unsafe`, `native_decide`, `bv_decide`, or blanket `import Mathlib`
-- [ ] Passes `python3 scripts/verify_pr.py --mode full --require-lean`
-- [ ] All declarations depend only on `{propext, Classical.choice, Quot.sound}`
+## Verification Checklist / 验收清单
+
+- [ ] Only added/modified proof files under `T2Crypto/Proofs/` (did **NOT** modify `T2Crypto.lean`, `T2Crypto/Spec.lean`, `T2Crypto/Suggested.lean`, `scripts/`, `.github/`, `lakefile.toml`, `lean-toolchain`, or `lake-manifest.json`)
+- [ ] Zero `sorry`, `admit`, `axiom`, `unsafe`, `native_decide`, `bv_decide`, metaprogramming, or blanket `import Mathlib`
+- [ ] Direct proof matches frozen `Spec.lean` proposition (`example : <TargetProp> := <ProofDecl>`) **OR** decomposition reduction has form `theorem Mx_reduce : Sub1 → Sub2 → <TargetProp>` with 0 `sorry`
+- [ ] Passes `python3 scripts/verify_pr.py --mode full --base-ref origin/main --require-lean` locally
+- [ ] `#print axioms` for every declaration is a subset of `{propext, Classical.choice, Quot.sound}`

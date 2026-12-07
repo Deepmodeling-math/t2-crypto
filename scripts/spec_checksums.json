@@ -1,4 +1,17 @@
 {
-  "T2Crypto/Spec.lean": "f22599494f46cf3639e8a1cc0c6f9660a21be12e4c43916fab713a4e2dfc176c",
-  "T2Crypto/Suggested.lean": "415e9a6c0ab7b8287e2e12f274bf8805345eb3a5cbd0f53561a4733ea9b13dfc"
+  "files": {
+    ".github/CODEOWNERS": "97fec85abe441f4aca0bf2299890f43664bf592124bc811b49d64b953cc636dd",
+    ".github/PULL_REQUEST_TEMPLATE.md": "862a2f133b803935efe384cdb660205a5cb8e4d75429588d08181ac73e81ee62",
+    ".github/workflows/ci.yml": "2f179679d157409aa9555524e0553fe3535f551cd31d4341eb7865a0e911e3c8",
+    ".github/workflows/pr-guard.yml": "0327df4f2722afbde9d3a589fb7a9966a219199b571f2c89cc75424baf5fdf95",
+    "T2Crypto.lean": "2ab1357c270e3e877460b32ccf116385e40e9697eb3ece9516065e43dce0dc65",
+    "T2Crypto/Spec.lean": "f22599494f46cf3639e8a1cc0c6f9660a21be12e4c43916fab713a4e2dfc176c",
+    "T2Crypto/Suggested.lean": "415e9a6c0ab7b8287e2e12f274bf8805345eb3a5cbd0f53561a4733ea9b13dfc",
+    "lake-manifest.json": "39bbd1a864df8e52c9ecd56cc82672f5efcb44a16099848206529e69fa01896f",
+    "lakefile.toml": "76a06005d921a716ae18f32079d049909a88107c70230353cb31af5ae717f06c",
+    "lean-toolchain": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a",
+    "scripts/verify_pr.py": "90bd84019fcec0afa9dee1417839bfb8b96fec3d2c1f64a3078edbcc4698fdcf"
+  },
+  "roadmap_bindings_sha256": "69070d08ba85082390be554f9d29e10a0067aa9ae06d0e94b94bff44371fc718",
+  "schema_version": 2
 }
