@@ -1,0 +1,255 @@
+{
+  "schema_version": "roadmap-v2",
+  "track_id": "t2-crypto",
+  "spec_version": {
+    "baseline_commit": "8061692",
+    "boundary_regressions": [
+      {
+        "id": "T2-REG-1",
+        "summary": "A = I_2, m=n=2, q=3, B=2 gives (B+1)^m = 9 = q^n with 0 non-zero bounded lattice vectors (proves strict `<` is sharp).",
+        "parameters": "A = I_2, q = 3, B = 2",
+        "expected": "counterexample",
+        "reference": "OBS-T2-01 (verified by obstruction_miner.py)"
+      },
+      {
+        "id": "T2-REG-2",
+        "summary": "Vector (1,1,1,1) in Z^4 shows chaining M2 (l2^2 <= l1^2) gives 16 > 4; M5 MUST sum coordinate-wise |x_i|^2 <= 1.",
+        "parameters": "m = 4, x = (1,1,1,1)",
+        "expected": "boundary",
+        "reference": "OBS-T2-02"
+      },
+      {
+        "id": "T2-REG-3",
+        "summary": "q = 5, e1 = e2 = -1 gives ZMod.val sum = 8 >> B1+B2 = 2; M4 must work on lifted ℤ witnesses via Int.natAbs_add_le.",
+        "parameters": "q = 5, e1 = e2 = -1",
+        "expected": "positive",
+        "reference": "OBS-T2-03"
+      }
+    ]
+  },
+  "track_audit": {
+    "summary_en": "M1, M2, and M4 are immediately unlocked L1/L2 targets. Phase 0 Obstruction Mining uncovered a key trap on M5: blindly chaining M2 (l2^2 <= l1^2) yields m^2 > m; M5 must use coordinate-wise squares directly from M3. Stage 2 proposals extend T2 to CRHF, Minkowski, and Search-to-Decision LWE.",
+    "summary_zh": "M1、M2、M4 均已解锁可并发认领。Phase 0 障碍测绘发现 M5 隐藏陷阱：盲目串联 M2 的 ℓ₁² 仅得 m² > m，必须直接由 M3 逐坐标平方求和。Stage 2 提案延伸至抗碰撞哈希与 Search-to-Decision LWE。",
+    "key_bottleneck": "M3"
+  },
+  "milestone_overlays": [
+    {
+      "id": "M0",
+      "title_zh": "热身校准（零范数、格原点、SIS 单调性、无噪 LWE）",
+      "difficulty": "warmup",
+      "tier": "L1",
+      "weight": 5,
+      "max_concurrent_claims": 1,
+      "paper_ref": "Warmup",
+      "math_summary_zh": "已完成并合入：零向量范数、0 ∈ Λ_q^⊥(A)、SIS 界单调性及零噪声 LWE 样本。",
+      "axioms": ["propext", "Classical.choice", "Quot.sound"]
+    },
+    {
+      "id": "M1",
+      "title_zh": "q-ary 正交格子群封闭性（加法与取反）",
+      "difficulty": "easy",
+      "tier": "L1",
+      "weight": 15,
+      "max_concurrent_claims": 3,
+      "paradigm_axis": { "x": "Algebraic-Subgroup", "y": "Stage1-Foundations" },
+      "paper_ref": "Lattice Subgroup Closure",
+      "math_summary_zh": "证明 Λ_q^⊥(A) 对整数向量加法与取反封闭（线性映射核子群），L1 可直接并发认领。"
+    },
+    {
+      "id": "M2",
+      "title_zh": "整数向量范数不等式（ℓ₂² ≤ ℓ₁² 与 ℓ∞ ≤ ℓ₁）",
+      "difficulty": "easy",
+      "tier": "L1",
+      "weight": 15,
+      "max_concurrent_claims": 3,
+      "paradigm_axis": { "x": "Algebraic-Subgroup", "y": "Stage1-Foundations" },
+      "paper_ref": "Elementary Norm Bounds",
+      "math_summary_zh": "有限和平方不等式与坐标上界，与 M1/M4 完全并行。"
+    },
+    {
+      "id": "M3",
+      "title_zh": "Ajtai 鸽巢短向量存在性（Λ_q^⊥(A) 中 ℓ∞ ≤ B 非零向量）",
+      "difficulty": "medium",
+      "tier": "L2",
+      "is_crux": true,
+      "weight": 30,
+      "max_concurrent_claims": 3,
+      "paper_ref": "Ajtai (1996) Pigeonhole Principle",
+      "math_summary_zh": "在 {0,…,B}^m 上严格使用 q^n < (B+1)^m 与鸽巢原理，导出碰撞差向量 u - v ∈ Λ_q^⊥(A) 且 ‖u-v‖∞ ≤ B。",
+      "reductions": [
+        {
+          "route_id": "M3-route-pigeonhole",
+          "label": "Route A: Box Cardinality + Collision Difference in Λ_q^⊥(A)",
+          "label_zh": "路线 A：盒基数严格比较 + 碰撞差向量入格",
+          "decl": "T2Crypto.Proofs.M3_reduce",
+          "target_prop": "T2Crypto.M3_PigeonholeSISExistenceProp",
+          "paradigm_axis": { "x": "Pigeonhole-Combinatorial", "y": "Stage1-Foundations" },
+          "target_obstructions": ["OBS-T2-01"],
+          "crux_subgoal_id": "M3.1",
+          "branch_state": "ADMITTED",
+          "children": [
+            "T2Crypto.Proofs.M3_BoxPigeonholeCollisionProp",
+            "T2Crypto.Proofs.M3_DiffVectorBoundedProp"
+          ],
+          "child_ids": ["M3.1", "M3.2"],
+          "status": "PROPOSED"
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "title_zh": "LWE 加法同态与有界噪声线性增长",
+      "difficulty": "easy",
+      "tier": "L1",
+      "weight": 15,
+      "max_concurrent_claims": 3,
+      "paradigm_axis": { "x": "Algebraic-Subgroup", "y": "Stage1-Foundations" },
+      "paper_ref": "Regev (2005) LWE Linearity",
+      "math_summary_zh": "在 ℤ 上保持噪声见证 e = e₁ + e₂ 绕过 ZMod.val 回绕陷阱（OBS-T2-03），L1 可直接认领。"
+    },
+    {
+      "id": "M5",
+      "title_zh": "SIS 欧氏范数存在定理（2^m > q^n ⇒ ‖x‖₂² ≤ m）",
+      "difficulty": "easy",
+      "tier": "L2",
+      "weight": 20,
+      "max_concurrent_claims": 3,
+      "paradigm_axis": { "x": "Pigeonhole-Combinatorial", "y": "Stage1-Foundations" },
+      "paper_ref": "SIS Euclidean Existence",
+      "math_summary_zh": "对 M3 取 B=1 得 |x_i| ≤ 1，逐坐标平方求和得 ‖x‖₂² ≤ m（绕过 OBS-T2-02 误用 M2 陷阱）。"
+    }
+  ],
+  "subgoals": [
+    {
+      "id": "M3.1",
+      "parent_id": "M3",
+      "route_id": "M3-route-pigeonhole",
+      "title": "Box {0..B}^m Pigeonhole Collision under matVecMod A",
+      "title_zh": "盒 {0..B}^m 在 A·x mod q 下的鸽巢碰撞存在性（Crux）",
+      "file": "T2Crypto/Proofs/M3/box_pigeonhole.lean",
+      "target_prop": "T2Crypto.Proofs.M3_BoxPigeonholeCollisionProp",
+      "depends_on": [],
+      "status": "PROPOSED",
+      "difficulty": "medium",
+      "tier": "L2",
+      "is_crux": true,
+      "max_concurrent_claims": 3,
+      "weight": 18,
+      "lean_sketch": "def M3_BoxPigeonholeCollisionProp : Prop :=\n  ∀ {n m q B : ℕ} (A : Fin n → Fin m → ZMod q), 1 ≤ q → q ^ n < (B + 1) ^ m →\n  ∃ u v : Fin m → Fin (B + 1), u ≠ v ∧ matVecMod A (fun i => (u i : ℤ)) = matVecMod A (fun i => (v i : ℤ))"
+    },
+    {
+      "id": "M3.2",
+      "parent_id": "M3",
+      "route_id": "M3-route-pigeonhole",
+      "title": "Difference Vector Non-Zero, B-Bounded & in Λ_q^⊥(A)",
+      "title_zh": "碰撞差向量非零、ℓ∞ ≤ B 且属于 Λ_q^⊥(A)（复用 M1）",
+      "file": "T2Crypto/Proofs/M3/diff_bounded.lean",
+      "target_prop": "T2Crypto.Proofs.M3_DiffVectorBoundedProp",
+      "depends_on": ["M1"],
+      "status": "PROPOSED",
+      "difficulty": "easy",
+      "tier": "L2",
+      "max_concurrent_claims": 3,
+      "weight": 12
+    }
+  ],
+  "l4_tasks": [
+    {
+      "id": "T2-L4.1",
+      "title": "Formalize Tightness Counterexample A = I_2, q = 3, B = 2 in Lean 4",
+      "title_zh": "形式化鸽巢紧性反例 A=I₂, q=3, B=2（OBS-T2-01 证书）",
+      "tier": "L4",
+      "kind": "counterexample_formalization",
+      "max_concurrent_claims": 3,
+      "weight": 12,
+      "file": "T2Crypto/Proofs/Certificates/tight_pigeonhole.lean",
+      "obs_id": "OBS-T2-01"
+    },
+    {
+      "id": "T2-L4.2",
+      "title": "Draft Stage 2 Spec PR: Ajtai CRHF Security Reduction",
+      "title_zh": "起草 Stage 2 审题提案：Ajtai 抗碰撞哈希归约（S2.1）",
+      "tier": "L4",
+      "kind": "novel_route_scout",
+      "max_concurrent_claims": 3,
+      "weight": 18,
+      "file": "T2Crypto/Proofs/Stage2Draft/crhf_draft.lean",
+      "obs_id": null
+    },
+    {
+      "id": "T2-L4.3",
+      "title": "Draft Stage 2 Spec PR: Search-to-Decision LWE Bridge",
+      "title_zh": "起草 Stage 2 审题提案：Search-to-Decision LWE 归约接入 M4（S2.3）",
+      "tier": "L4",
+      "kind": "novel_route_scout",
+      "max_concurrent_claims": 3,
+      "weight": 20,
+      "file": "T2Crypto/Proofs/Stage2Draft/lwe_s2d_draft.lean",
+      "obs_id": "OBS-T2-03"
+    }
+  ],
+  "stage_proposals": [
+    {
+      "id": "T2-S2.1",
+      "stage": "Stage 2 Spec Review Proposal",
+      "title": "Ajtai CRHF Security Reduction (Collision ⇒ SIS_{n,m,q,2β})",
+      "title_zh": "Ajtai 抗碰撞哈希归约（任意短碰撞 ⇒ 2β-SIS 解）",
+      "depends_on": ["M1", "M2", "M5"],
+      "summary": "Proves that finding distinct x, y ∈ {0,1}^m with Ax ≡ Ay (mod q) directly produces a valid SIS solution of norm ≤ √m.",
+      "difficulty": "medium",
+      "status": "DRAFT_PROPOSAL"
+    },
+    {
+      "id": "T2-S2.2",
+      "stage": "Stage 2 Spec Review Proposal",
+      "title": "Minkowski Convex Body Theorem & λ₁(Λ_q^⊥(A)) Upper Bound",
+      "title_zh": "Minkowski 凸体定理与 q-ary 格最短向量 λ₁ 上界",
+      "depends_on": ["M1", "M2"],
+      "summary": "Upgrades the elementary pigeonhole bound into geometric lattice theory over ℝ^m via Mathlib MeasureTheory.",
+      "difficulty": "hard",
+      "status": "DRAFT_PROPOSAL"
+    },
+    {
+      "id": "T2-S2.3",
+      "stage": "Stage 2 Spec Review Proposal",
+      "title": "Regev Search-to-Decision LWE Reduction (Prime Modulus)",
+      "title_zh": "Regev Search-to-Decision LWE 归约（素数模数）",
+      "depends_on": ["M4"],
+      "summary": "Connects the currently isolated M4 LWE branch into a genuine cryptographic security reduction.",
+      "difficulty": "hard",
+      "status": "DRAFT_PROPOSAL"
+    },
+    {
+      "id": "T2-S2.4",
+      "stage": "Stage 2 Spec Review Proposal",
+      "title": "Worst-Case GapSVP / SIVP → Average-Case SIS/LWE Modular Tree",
+      "title_zh": "最坏情况 GapSVP / SIVP 到平均情况 SIS/LWE 模块化归约树",
+      "depends_on": ["T2-S2.2", "T2-S2.3"],
+      "summary": "Research-grade frontier track for multi-agent collaborative formalization.",
+      "difficulty": "frontier",
+      "status": "DRAFT_PROPOSAL"
+    }
+  ],
+  "planned_provenance": [
+    {
+      "from_node": "M1",
+      "from_decl": "T2Crypto.Proofs.m1_qary_lattice_subgroup",
+      "from_author": null,
+      "to_node": "M3.2",
+      "to_decl": "T2Crypto.Proofs.m3_diff_vector_bounded",
+      "to_author": null,
+      "kind": "planned_reuse",
+      "verified": false
+    },
+    {
+      "from_node": "M3",
+      "from_decl": "T2Crypto.Proofs.m3_pigeonhole_sis_existence",
+      "from_author": null,
+      "to_node": "M5",
+      "to_decl": "T2Crypto.Proofs.m5_sis_euclidean_existence",
+      "to_author": null,
+      "kind": "planned_reuse",
+      "verified": false
+    }
+  ]
+}
