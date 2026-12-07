@@ -1,7 +1,8 @@
 # Frozen specification, root module, build config, and verification infrastructure.
 # Maintainer approval required for any change to these paths.
-/T2Crypto/Spec.lean       @Osgood001
-/T2Crypto/Suggested.lean  @Osgood001
+/T2Crypto/Spec.lean        @Osgood001
+/T2Crypto/Subproblems.lean @Osgood001
+/T2Crypto/Suggested.lean   @Osgood001
 /T2Crypto.lean            @Osgood001
 /scripts/                     @Osgood001
 /.github/                     @Osgood001

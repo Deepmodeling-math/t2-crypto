@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-Verification, anti-tamper, milestone-binding, and anti-cheat guard for Deepmodeling-math/t2-crypto.
+Verification, anti-tamper, milestone-binding, protected-subproblem-registry, and
+anti-cheat guard for Deepmodeling-math/t2-crypto.
 
 Checks:
-  1. Protected-path & spec immutability guard (SHA-256 manifest + git diff against --base-ref)
-     covering T2Crypto/Spec.lean, T2Crypto/Suggested.lean, T2Crypto.lean,
-     lakefile.toml, lean-toolchain, lake-manifest.json, scripts/, .github/, and roadmap.json bindings.
-  2. Static anti-cheat guard on T2Crypto.lean, T2Crypto/Spec.lean, and T2Crypto/Proofs/**/*.lean
-     (forbids sorry/admit/axiom/unsafe/native_decide/bv_decide/metaprogramming/blanket Mathlib import
-     and unauthorized .lean files outside T2Crypto/Proofs/), plus reduction `children` registration guard.
-  3. Lean 4 kernel build (`lake build`), exact milestone & reduction `example` type verification
-     (`example : C1 → C2 → ... → Target := red_decl`), anti-vacuity child checks (forbidding Target/False
-     and trivial wrappers), and `#print axioms` whitelist check (only {propext, Classical.choice, Quot.sound}).
+  1. Protected-path, spec, and subproblem-registry immutability guard
+     (SHA-256 manifest + canonical roadmap/subproblem registry hashes + git diff against --base-ref)
+     covering T2Crypto/Spec.lean, T2Crypto/Subproblems.lean, T2Crypto/Suggested.lean, T2Crypto.lean,
+     lakefile.toml, lean-toolchain, lake-manifest.json, scripts/ (including scripts/subproblems.json),
+     .github/, and roadmap.json bindings.
+  2. Static anti-cheat guard on T2Crypto.lean, T2Crypto/Spec.lean, T2Crypto/Subproblems.lean,
+     and T2Crypto/Proofs/**/*.lean (forbids sorry/admit/axiom/unsafe/native_decide/bv_decide/
+     metaprogramming/blanket Mathlib import, unauthorized .lean files outside T2Crypto/Proofs/,
+     and proof namespace hijacking outside T2Crypto.Proofs.*), plus strict whitelist-only
+     reduction `children` verification against the checksum-protected subproblem registry.
+  3. Lean 4 kernel build (`lake build`), exact subproblem registry `rfl` signature checks,
+     exact milestone & reduction `example` type verification (`example : C1 → C2 → ... → Target := red_decl`),
+     defense-in-depth anti-vacuity child checks, and `#print axioms` whitelist check
+     (only {propext, Classical.choice, Quot.sound}).
 """
 
 from __future__ import annotations
@@ -31,8 +37,12 @@ ROOT_MODULE = "T2Crypto"
 REPO_FULL = "Deepmodeling-math/t2-crypto"
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
+SUBPROBLEMS_FILE_REL = f"{ROOT_MODULE}/Subproblems.lean"
+SUBPROBLEMS_REGISTRY_REL = "scripts/subproblems.json"
+
 PROTECTED_EXACT_FILES = (
     f"{ROOT_MODULE}/Spec.lean",
+    SUBPROBLEMS_FILE_REL,
     f"{ROOT_MODULE}/Suggested.lean",
     f"{ROOT_MODULE}.lean",
     "lakefile.toml",
@@ -44,6 +54,7 @@ PROTECTED_PREFIXES = (
     ".github/",
 )
 CHECKSUM_MANIFEST_REL = "scripts/spec_checksums.json"
+MANIFEST_SCHEMA_VERSION = 3
 
 # Strict Lean identifier pattern for reduction `children` (prevents code injection & requires named Prop nodes)
 CHILD_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*$")
@@ -97,6 +108,15 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def normalize_lean_signature(expr: str) -> str:
+    """Canonicalize whitespace in a Lean proposition signature for deterministic SHA-256 hashing."""
+    return " ".join(expr.strip().split())
+
+
+def compute_signature_sha256(expr: str) -> str:
+    return hashlib.sha256(normalize_lean_signature(expr).encode("utf-8")).hexdigest()
+
+
 def canonical_roadmap_bindings_hash(roadmap_data: dict) -> str:
     """Hash the immutable binding schema of roadmap.json (allows status/owner/reductions updates only)."""
     immutable = {
@@ -114,6 +134,36 @@ def canonical_roadmap_bindings_hash(roadmap_data: dict) -> str:
         ],
     }
     payload = json.dumps(immutable, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def canonical_subproblems_registry_hash(registry_data: dict) -> str:
+    """Hash the canonical protected subproblem registry (including normalized signatures and checksums)."""
+    entries = []
+    for item in registry_data.get("subproblems", []):
+        if not isinstance(item, dict):
+            continue
+        norm_sig = normalize_lean_signature(str(item.get("prop_signature", "")))
+        entries.append(
+            {
+                "id": item.get("id"),
+                "decl": item.get("decl"),
+                "source_file": item.get("source_file"),
+                "milestone": item.get("milestone"),
+                "target_prop": item.get("target_prop"),
+                "prop_signature": norm_sig,
+                "signature_sha256": compute_signature_sha256(norm_sig),
+            }
+        )
+    entries.sort(key=lambda e: (str(e["milestone"]), str(e["target_prop"]), str(e["decl"]), str(e["id"])))
+    canonical = {
+        "schema_version": registry_data.get("schema_version"),
+        "repo": registry_data.get("repo"),
+        "root_module": registry_data.get("root_module"),
+        "subproblems_file": registry_data.get("subproblems_file"),
+        "subproblems": entries,
+    }
+    payload = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -227,6 +277,7 @@ def check_unauthorized_lean_files(repo_root: Path) -> list[str]:
     allowed_exact = {
         f"{ROOT_MODULE}.lean",
         f"{ROOT_MODULE}/Spec.lean",
+        SUBPROBLEMS_FILE_REL,
         f"{ROOT_MODULE}/Suggested.lean",
     }
     proofs_prefix = f"{ROOT_MODULE}/Proofs/"
@@ -292,6 +343,7 @@ def load_trusted_roadmap(repo_root: Path, base_ref: str | None, allow_spec_chang
 def check_protected_immutability(
     repo_root: Path,
     manifest_path: Path,
+    subproblems_path: Path,
     base_ref: str | None,
     allow_spec_change: bool,
 ) -> list[str]:
@@ -300,7 +352,7 @@ def check_protected_immutability(
 
     errors: list[str] = []
 
-    # 1. Verify SHA-256 manifest (covers specs, root module, build configs, scripts/, .github/, roadmap bindings)
+    # 1. Verify SHA-256 manifest (covers specs, subproblems, root module, build configs, scripts/, .github/, hashes)
     if not manifest_path.exists():
         errors.append(f"Missing protected-file checksum manifest: {manifest_path}")
     else:
@@ -321,8 +373,8 @@ def check_protected_immutability(
                     f"Protected file modified (`{rel}`): SHA-256 {actual[:12]} != expected {expected[:12]}"
                 )
 
-        # Every required exact protected file must be covered by the manifest
-        for rel in PROTECTED_EXACT_FILES:
+        # Every required exact protected file + subproblem registry must be covered by the manifest
+        for rel in (*PROTECTED_EXACT_FILES, SUBPROBLEMS_REGISTRY_REL):
             if rel not in file_hashes:
                 errors.append(f"Manifest missing required protected file entry: `{rel}`")
 
@@ -335,7 +387,9 @@ def check_protected_immutability(
         # Verify immutable roadmap bindings hash
         expected_roadmap_hash = raw_manifest.get("roadmap_bindings_sha256")
         roadmap_path = repo_root / "roadmap.json"
-        if expected_roadmap_hash and roadmap_path.exists():
+        if not expected_roadmap_hash:
+            errors.append("Manifest missing required `roadmap_bindings_sha256`.")
+        elif roadmap_path.exists():
             try:
                 actual_roadmap_hash = canonical_roadmap_bindings_hash(
                     json.loads(roadmap_path.read_text(encoding="utf-8"))
@@ -347,6 +401,25 @@ def check_protected_immutability(
                     )
             except Exception as exc:
                 errors.append(f"Failed to verify `roadmap.json` bindings hash: {exc}")
+
+        # Verify immutable subproblem registry canonical hash
+        expected_sub_hash = raw_manifest.get("subproblems_registry_sha256")
+        if not expected_sub_hash:
+            errors.append("Manifest missing required `subproblems_registry_sha256`.")
+        elif not subproblems_path.exists():
+            errors.append(f"Missing protected subproblem registry: `{subproblems_path}`")
+        else:
+            try:
+                actual_sub_hash = canonical_subproblems_registry_hash(
+                    json.loads(subproblems_path.read_text(encoding="utf-8"))
+                )
+                if actual_sub_hash != expected_sub_hash:
+                    errors.append(
+                        f"Protected subproblem registry hash mismatch (`{subproblems_path}`): "
+                        f"SHA-256 {actual_sub_hash[:12]} != expected {expected_sub_hash[:12]}"
+                    )
+            except Exception as exc:
+                errors.append(f"Failed to verify subproblem registry hash: {exc}")
 
     # 2. If base_ref provided, check committed PR diff (`base_ref...HEAD`), working-tree diff, and untracked files
     if base_ref:
@@ -374,6 +447,50 @@ def check_protected_immutability(
     return errors
 
 
+def _update_scope_stack(
+    scope_stack: list[tuple[str, str | None]],
+    line: str,
+) -> tuple[bool, str | None]:
+    """Update Lean namespace/section stack for a line; returns (matched_scope_directive, opened_namespace_fqn)."""
+    ns_open_re = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*$")
+    sec_open_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][A-Za-z0-9_.]*))?\s*$")
+    scope_end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][A-Za-z0-9_.]*))?\s*$")
+
+    m_ns = ns_open_re.match(line)
+    if m_ns:
+        scope_stack.append(("ns", m_ns.group(1)))
+        ns_parts = [s_name for s_kind, s_name in scope_stack if s_kind == "ns" and s_name]
+        return True, ".".join(ns_parts)
+
+    m_sec = sec_open_re.match(line)
+    if m_sec:
+        scope_stack.append(("sec", m_sec.group(1)))
+        return True, None
+
+    m_end = scope_end_re.match(line)
+    if m_end:
+        target = m_end.group(1)
+        if target is None:
+            if scope_stack:
+                scope_stack.pop()
+        elif scope_stack:
+            kind, name = scope_stack[-1]
+            if name == target:
+                scope_stack.pop()
+            elif kind == "ns" and name and name.endswith("." + target):
+                scope_stack[-1] = ("ns", name[: -(len(target) + 1)])
+            else:
+                for idx in range(len(scope_stack) - 1, -1, -1):
+                    if scope_stack[idx][1] == target:
+                        del scope_stack[idx:]
+                        break
+                else:
+                    scope_stack.pop()
+        return True, None
+
+    return False, None
+
+
 def extract_proof_declarations(path: Path) -> tuple[list[str], list[str]]:
     """
     Extract fully-qualified public declarations from a Lean file (tracking namespace/section scopes).
@@ -386,9 +503,6 @@ def extract_proof_declarations(path: Path) -> tuple[list[str], list[str]]:
     theorem_decls: list[str] = []
     all_decls: list[str] = []
 
-    ns_open_re = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)\s*$")
-    sec_open_re = re.compile(r"^\s*section(?:\s+([A-Za-z_][A-Za-z0-9_.]*))?\s*$")
-    scope_end_re = re.compile(r"^\s*end(?:\s+([A-Za-z_][A-Za-z0-9_.]*))?\s*$")
     decl_re = re.compile(
         r"^\s*(?:@\[[^\]]*\]\s*)*"
         r"((?:(?:private|protected|noncomputable|unsafe|partial)\s+)*)"
@@ -396,35 +510,8 @@ def extract_proof_declarations(path: Path) -> tuple[list[str], list[str]]:
     )
 
     for line in cleaned.splitlines():
-        m_ns = ns_open_re.match(line)
-        if m_ns:
-            scope_stack.append(("ns", m_ns.group(1)))
-            continue
-
-        m_sec = sec_open_re.match(line)
-        if m_sec:
-            scope_stack.append(("sec", m_sec.group(1)))
-            continue
-
-        m_end = scope_end_re.match(line)
-        if m_end:
-            target = m_end.group(1)
-            if target is None:
-                if scope_stack:
-                    scope_stack.pop()
-            elif scope_stack:
-                kind, name = scope_stack[-1]
-                if name == target:
-                    scope_stack.pop()
-                elif kind == "ns" and name and name.endswith("." + target):
-                    scope_stack[-1] = ("ns", name[: -(len(target) + 1)])
-                else:
-                    for idx in range(len(scope_stack) - 1, -1, -1):
-                        if scope_stack[idx][1] == target:
-                            del scope_stack[idx:]
-                            break
-                    else:
-                        scope_stack.pop()
+        matched_scope, _ = _update_scope_stack(scope_stack, line)
+        if matched_scope:
             continue
 
         m_decl = decl_re.match(line)
@@ -444,6 +531,204 @@ def extract_proof_declarations(path: Path) -> tuple[list[str], list[str]]:
     return theorem_decls, all_decls
 
 
+def check_proof_namespace_isolation(repo_root: Path, path: Path) -> list[str]:
+    """
+    Ensure files under <ROOT_MODULE>/Proofs/ cannot hijack or shadow protected namespaces
+    (such as <ROOT_MODULE>.Subproblems or <ROOT_MODULE>.*) via namespace directives or `_root_.` names.
+    """
+    errors: list[str] = []
+    rel = path.relative_to(repo_root).as_posix()
+    raw = path.read_text(encoding="utf-8")
+    cleaned = strip_lean_comments_and_strings(raw)
+
+    allowed_ns_prefix = f"{ROOT_MODULE}.Proofs."
+    forbidden_sub_ns = f"{ROOT_MODULE}.Subproblems"
+    scope_stack: list[tuple[str, str | None]] = []
+
+    decl_re = re.compile(
+        r"^\s*(?:@\[[^\]]*\]\s*)*"
+        r"((?:(?:private|protected|noncomputable|unsafe|partial|local|scoped)\s+)*)"
+        r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\s+([A-Za-z_][A-Za-z0-9_'.]*)\b"
+    )
+
+    for line_no, line in enumerate(cleaned.splitlines(), start=1):
+        matched_scope, opened_ns = _update_scope_stack(scope_stack, line)
+        if matched_scope:
+            if opened_ns and (
+                opened_ns == forbidden_sub_ns
+                or opened_ns.startswith(forbidden_sub_ns + ".")
+                or opened_ns.startswith("_root_.")
+            ):
+                errors.append(
+                    f"{rel}:{line_no}: forbidden namespace `{opened_ns}` in proof file "
+                    f"(proofs must declare exclusively inside `{ROOT_MODULE}.Proofs`)"
+                )
+            continue
+
+        m_decl = decl_re.match(line)
+        if m_decl:
+            name = m_decl.group(3)
+            if name.startswith("_root_.") or "._root_." in name:
+                errors.append(
+                    f"{rel}:{line_no}: forbidden `_root_.` declaration `{name}` in proof file "
+                    f"(proofs must stay inside `{ROOT_MODULE}.Proofs`)"
+                )
+                continue
+            ns_parts = [s_name for s_kind, s_name in scope_stack if s_kind == "ns" and s_name]
+            prefix = ".".join(ns_parts)
+            fqn = f"{prefix}.{name}" if prefix else name
+            if not fqn.startswith(allowed_ns_prefix):
+                errors.append(
+                    f"{rel}:{line_no}: declaration `{fqn}` escapes `{ROOT_MODULE}.Proofs` namespace "
+                    f"(wrap proof declarations in `namespace {ROOT_MODULE}.Proofs`)"
+                )
+
+    return errors
+
+
+def load_and_validate_subproblems_registry(
+    repo_root: Path,
+    registry_path: Path,
+    roadmap: dict | None,
+) -> tuple[list[dict], dict[tuple[str, str], dict[str, dict]], list[str]]:
+    """
+    Load and validate the maintainer-protected subproblem registry (`scripts/subproblems.json`).
+    Returns (entries, allowed_by_target, errors), where:
+      - entries: list of validated subproblem dicts
+      - allowed_by_target[(milestone_id, target_prop)][decl] = entry
+    """
+    errors: list[str] = []
+    entries: list[dict] = []
+    allowed_by_target: dict[tuple[str, str], dict[str, dict]] = {}
+
+    if not registry_path.exists():
+        return entries, allowed_by_target, [f"Missing protected subproblem registry: `{registry_path}`"]
+
+    try:
+        data = json.loads(registry_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return entries, allowed_by_target, [f"Invalid JSON in subproblem registry `{registry_path}`: {exc}"]
+
+    if not isinstance(data, dict):
+        return entries, allowed_by_target, [f"Subproblem registry `{registry_path}` must be a JSON object."]
+
+    if data.get("repo") != REPO_FULL:
+        errors.append(f"Subproblem registry `repo` mismatch: {data.get('repo')!r} != {REPO_FULL!r}")
+    if data.get("root_module") != ROOT_MODULE:
+        errors.append(f"Subproblem registry `root_module` mismatch: {data.get('root_module')!r} != {ROOT_MODULE!r}")
+    if data.get("subproblems_file") != SUBPROBLEMS_FILE_REL:
+        errors.append(
+            f"Subproblem registry `subproblems_file` mismatch: {data.get('subproblems_file')!r} != {SUBPROBLEMS_FILE_REL!r}"
+        )
+
+    allowed_sources = {f"{ROOT_MODULE}/Spec.lean", SUBPROBLEMS_FILE_REL}
+    source_decls: dict[str, set[str]] = {}
+    for src_rel in sorted(allowed_sources):
+        src_path = repo_root / src_rel
+        if not src_path.exists():
+            errors.append(f"Protected Lean file missing: `{src_rel}`")
+            source_decls[src_rel] = set()
+        else:
+            _, pubs = extract_proof_declarations(src_path)
+            source_decls[src_rel] = set(pubs)
+
+    valid_targets: set[tuple[str, str]] = set()
+    if roadmap:
+        for m in roadmap.get("milestones", []):
+            mid = m.get("id")
+            for b in m.get("bindings", []):
+                tprop = b.get("target_prop")
+                if isinstance(mid, str) and isinstance(tprop, str):
+                    valid_targets.add((mid, tprop.strip()))
+
+    raw_items = data.get("subproblems")
+    if not isinstance(raw_items, list):
+        return entries, allowed_by_target, errors + ["Subproblem registry `subproblems` field must be a list."]
+
+    seen_keys: set[tuple[str, str, str]] = set()
+    proofs_ns_prefix = f"{ROOT_MODULE}.Proofs."
+
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict):
+            errors.append(f"Subproblem registry entry #{idx} must be an object.")
+            continue
+        req_fields = ("id", "decl", "source_file", "milestone", "target_prop", "prop_signature", "signature_sha256")
+        missing = [f for f in req_fields if not isinstance(item.get(f), str) or not item[f].strip()]
+        if missing:
+            errors.append(f"Subproblem registry entry #{idx} missing/empty field(s): {missing}")
+            continue
+
+        sid = item["id"].strip()
+        decl = item["decl"].strip()
+        source_file = item["source_file"].strip()
+        milestone = item["milestone"].strip()
+        target_prop = item["target_prop"].strip()
+        prop_sig = item["prop_signature"].strip()
+        sig_hash = item["signature_sha256"].strip()
+
+        if not CHILD_IDENT_RE.match(decl):
+            errors.append(f"Subproblem `{sid}` has invalid Lean identifier `{decl}`.")
+            continue
+        if decl.startswith(proofs_ns_prefix):
+            errors.append(
+                f"Subproblem `{sid}` (`{decl}`) must not reside in contributor namespace `{proofs_ns_prefix}`."
+            )
+            continue
+        short = decl.rsplit(".", 1)[-1]
+        if decl in FORBIDDEN_CHILD_NAMES or short in FORBIDDEN_CHILD_NAMES:
+            errors.append(f"Subproblem `{sid}` forbids trivial/vacuous name `{decl}`.")
+            continue
+        target_short = target_prop.rsplit(".", 1)[-1] if CHILD_IDENT_RE.match(target_prop) else None
+        if decl == target_prop or (target_short is not None and short == target_short):
+            errors.append(f"Subproblem `{sid}` (`{decl}`) cannot equal its own target `{target_prop}`.")
+            continue
+        if source_file not in allowed_sources:
+            errors.append(
+                f"Subproblem `{sid}` (`{decl}`) has unauthorized `source_file` `{source_file}` "
+                f"(allowed: {sorted(allowed_sources)})."
+            )
+            continue
+        if decl not in source_decls.get(source_file, set()):
+            errors.append(
+                f"Subproblem `{sid}` declares `{decl}` in `{source_file}`, "
+                f"but no matching public Lean declaration was found there."
+            )
+            continue
+        if valid_targets and (milestone, target_prop) not in valid_targets:
+            errors.append(
+                f"Subproblem `{sid}` (`{decl}`) targets unknown milestone/prop `({milestone}, {target_prop})`."
+            )
+            continue
+
+        expected_sig_hash = compute_signature_sha256(prop_sig)
+        if sig_hash != expected_sig_hash:
+            errors.append(
+                f"Subproblem `{sid}` (`{decl}`) signature SHA-256 mismatch: "
+                f"{sig_hash[:12]} != expected {expected_sig_hash[:12]}."
+            )
+            continue
+
+        key = (milestone, target_prop, decl)
+        if key in seen_keys:
+            errors.append(f"Duplicate subproblem registration for `{key}`.")
+            continue
+        seen_keys.add(key)
+
+        normalized_entry = {
+            "id": sid,
+            "decl": decl,
+            "source_file": source_file,
+            "milestone": milestone,
+            "target_prop": target_prop,
+            "prop_signature": prop_sig,
+            "signature_sha256": sig_hash,
+        }
+        entries.append(normalized_entry)
+        allowed_by_target.setdefault((milestone, target_prop), {})[decl] = normalized_entry
+
+    return entries, allowed_by_target, errors
+
+
 def find_lake_binary() -> str | None:
     found = shutil.which("lake")
     if found:
@@ -459,8 +744,12 @@ def validate_reduction_children(
     target_prop: str,
     red_decl: str,
     children: object,
+    allowed_by_target: dict[tuple[str, str], dict[str, dict]],
 ) -> list[str]:
-    """Statically validate that a reduction's `children` list is non-empty, safe, and excludes Target/False/True."""
+    """
+    Statically validate that a reduction's `children` list is non-empty, safe, excludes Target/False/True,
+    and consists EXCLUSIVELY of maintainer-registered, checksum-verified subproblems for (m_id, target_prop).
+    """
     errors: list[str] = []
     if not isinstance(children, list) or len(children) == 0:
         return [
@@ -470,6 +759,8 @@ def validate_reduction_children(
 
     target_stripped = target_prop.strip()
     target_short = target_stripped.rsplit(".", 1)[-1] if CHILD_IDENT_RE.match(target_stripped) else None
+    proofs_ns_prefix = f"{ROOT_MODULE}.Proofs."
+    allowed_map = allowed_by_target.get((m_id, target_stripped), {})
     seen: set[str] = set()
 
     for idx, child in enumerate(children):
@@ -480,7 +771,7 @@ def validate_reduction_children(
         if not CHILD_IDENT_RE.match(c):
             errors.append(
                 f"Reduction `{red_decl}` ({m_id}) child `{c}` must be a qualified Lean proposition identifier "
-                f"(matching `{CHILD_IDENT_RE.pattern}`; define named sub-problem `Prop`s instead of inline expressions)."
+                f"(matching `{CHILD_IDENT_RE.pattern}`; use a maintainer-registered subproblem from `{SUBPROBLEMS_REGISTRY_REL}`)."
             )
             continue
 
@@ -508,6 +799,24 @@ def validate_reduction_children(
             continue
         seen.add(c)
 
+        if c.startswith(proofs_ns_prefix):
+            errors.append(
+                f"Reduction `{red_decl}` ({m_id}) forbids contributor-defined child `{c}` in `{proofs_ns_prefix}` "
+                f"(anti-cheat P1: ad-hoc/wrapped subproblems cannot be self-defined in Proofs/; "
+                f"use a maintainer-registered subproblem from `{SUBPROBLEMS_FILE_REL}` + `{SUBPROBLEMS_REGISTRY_REL}`)."
+            )
+            continue
+
+        if c not in allowed_map:
+            allowed_list = sorted(allowed_map.keys())
+            errors.append(
+                f"Reduction `{red_decl}` ({m_id}) references unregistered or unauthorized child `{c}` "
+                f"for target `{target_stripped}`. Only maintainer-registered subproblems in "
+                f"`{SUBPROBLEMS_REGISTRY_REL}` (verified by `{CHECKSUM_MANIFEST_REL}`) are permitted "
+                f"(currently registered for {m_id}/{target_stripped}: {allowed_list})."
+            )
+            continue
+
     return errors
 
 
@@ -515,6 +824,7 @@ def collect_milestone_checks(
     repo_root: Path,
     roadmap: dict | None,
     all_public_decls: set[str],
+    allowed_by_target: dict[tuple[str, str], dict[str, dict]],
 ) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str, list[str]]], list[str]]:
     """
     Build direct milestone proof binding checks and exact-type reduction checks.
@@ -578,7 +888,11 @@ def collect_milestone_checks(
                 seen_in_roadmap_decls.add(decl)
 
                 child_errs = validate_reduction_children(
-                    m_id, milestone_red_to_target[decl], decl, entry.get("children")
+                    m_id,
+                    milestone_red_to_target[decl],
+                    decl,
+                    entry.get("children"),
+                    allowed_by_target,
                 )
                 errors.extend(child_errs)
 
@@ -609,8 +923,8 @@ def collect_milestone_checks(
                 elif r not in seen_in_roadmap_decls:
                     errors.append(
                         f"Reduction declaration `{r}` ({m_id}) is missing a `children` registration in `roadmap.json` "
-                        f"(add `{{\"decl\": \"{r}\", \"children\": [\"<Sub1Prop>\", ...]}}` under {m_id}.reductions; "
-                        f"empty or self-referential reductions like `Target → Target` or `False → Target` are forbidden)."
+                        f"(add `{{\"decl\": \"{r}\", \"children\": [\"<RegisteredSubProp>\", ...]}}` under {m_id}.reductions "
+                        f"using maintainer-registered subproblems from `{SUBPROBLEMS_REGISTRY_REL}`)."
                     )
 
             if m_done and not found_proofs:
@@ -638,10 +952,19 @@ def collect_milestone_checks(
     return direct_checks, reduction_checks, errors
 
 
+def _qualify_if_ident(expr: str) -> str:
+    stripped = expr.strip()
+    if CHILD_IDENT_RE.match(stripped) and not stripped.startswith("_root_."):
+        return f"_root_.{stripped}"
+    return stripped
+
+
 def run_lean_checks(
     repo_root: Path,
     proof_files: list[Path],
     roadmap: dict | None,
+    registry_entries: list[dict],
+    allowed_by_target: dict[tuple[str, str], dict[str, dict]],
     require_lean: bool,
 ) -> list[str]:
     lake_bin = find_lake_binary()
@@ -653,7 +976,7 @@ def run_lean_checks(
         return []
 
     errors: list[str] = []
-    modules: list[str] = [ROOT_MODULE]
+    modules: list[str] = [ROOT_MODULE, f"{ROOT_MODULE}.Subproblems"]
     theorem_decls: list[str] = []
     all_public_decls: list[str] = []
 
@@ -666,10 +989,11 @@ def run_lean_checks(
         all_public_decls.extend(pubs)
 
     # Deduplicate preserving order
+    modules = list(dict.fromkeys(modules))
     theorem_decls = list(dict.fromkeys(theorem_decls))
     all_public_decls_set = set(all_public_decls)
 
-    # 1. Build root library and every proof module
+    # 1. Build root library, protected subproblems module, and every proof module
     print(f"[INFO] Running `{lake_bin} build {' '.join(modules)}`...")
     build_proc = subprocess.run(
         [lake_bin, "build", *modules],
@@ -691,53 +1015,76 @@ def run_lean_checks(
 
     # 2. Milestone direct proof & exact reduction binding checks (`example : C1 → ... → Target := red`)
     direct_checks, reduction_checks, bind_meta_errors = collect_milestone_checks(
-        repo_root, roadmap, all_public_decls_set
+        repo_root, roadmap, all_public_decls_set, allowed_by_target
     )
     errors.extend(bind_meta_errors)
 
-    if direct_checks or reduction_checks:
+    if registry_entries or direct_checks or reduction_checks:
         bind_lines = [f"import {m}" for m in modules]
         bind_lines.append("")
 
+        # 2a. Verify every protected subproblem in scripts/subproblems.json matches its frozen Lean signature by `rfl`
+        seen_sig_checks: set[tuple[str, str]] = set()
+        for entry in registry_entries:
+            decl = entry["decl"]
+            prop_sig = entry["prop_signature"]
+            sig_key = (decl, prop_sig)
+            if sig_key in seen_sig_checks:
+                continue
+            seen_sig_checks.add(sig_key)
+            q_decl = _qualify_if_ident(decl)
+            bind_lines.append(f"-- Protected subproblem kernel signature check ({entry['id']}: {decl})")
+            bind_lines.append(f"example : Prop := {q_decl}")
+            bind_lines.append(f"example : ({q_decl}) = ({prop_sig}) := rfl")
+
+        # 2b. Verify direct milestone proof bindings
         for m_id, target_prop, proof_decl in direct_checks:
             bind_lines.append(f"-- Direct milestone binding ({m_id})")
-            bind_lines.append(f"example : {target_prop} := {proof_decl}")
+            bind_lines.append(f"example : ({_qualify_if_ident(target_prop)}) := {_qualify_if_ident(proof_decl)}")
 
+        # 2c. Verify exact reduction types + defense-in-depth anti-vacuity checks on registered children
         for m_id, target_prop, red_decl, children in reduction_checks:
+            q_target = _qualify_if_ident(target_prop)
             bind_lines.append(
-                f"-- Decomposition reduction binding ({m_id}): exact type & anti-vacuity child checks"
+                f"-- Decomposition reduction binding ({m_id}): exact type & defense-in-depth anti-vacuity checks"
             )
             for c in children:
-                bind_lines.append(f"example : Prop := ({c})")
+                qc = _qualify_if_ident(c)
+                bind_lines.append(f"example : Prop := ({qc})")
                 bind_lines.extend(
                     [
                         "example : True := by",
-                        f"  fail_if_success (suffices _ : ({c}) = ({target_prop}) from trivial; exact rfl)",
-                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h)",
-                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h.1)",
-                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h.2)",
-                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h trivial)",
-                        f"  fail_if_success (suffices _ : ({c}) = False from trivial; exact rfl)",
-                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => False.elim h)",
-                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; intro h; cases h; done)",
-                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; simp [{c}]; done)",
-                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; dsimp [{c}]; decide; done)",
+                        f"  fail_if_success (suffices _ : ({qc}) = ({q_target}) from trivial; exact rfl)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h ())",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h.1)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h.2)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h trivial)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => h.elim id id)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => Classical.byContradiction h)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => let ⟨_, ht⟩ := h; ht)",
+                        f"  fail_if_success (suffices _ : ({qc}) = False from trivial; exact rfl)",
+                        f"  fail_if_success (suffices _ : ({qc}) → ({q_target}) from trivial; exact fun h => False.elim h)",
+                        f"  fail_if_success (suffices _ : ¬({qc}) from trivial; intro h; cases h; done)",
+                        f"  fail_if_success (suffices _ : ¬({qc}) from trivial; simp [{qc}]; done)",
+                        f"  fail_if_success (suffices _ : ¬({qc}) from trivial; dsimp [{qc}]; decide; done)",
                         "  trivial",
                     ]
                 )
             for i in range(len(children)):
                 for j in range(i + 1, len(children)):
-                    ci, cj = children[i], children[j]
+                    qci = _qualify_if_ident(children[i])
+                    qcj = _qualify_if_ident(children[j])
                     bind_lines.extend(
                         [
                             "example : True := by",
-                            f"  fail_if_success (suffices _ : ({ci}) → ({cj}) → False from trivial; exact fun h1 h2 => h1 h2)",
-                            f"  fail_if_success (suffices _ : ({ci}) → ({cj}) → False from trivial; exact fun h1 h2 => h2 h1)",
+                            f"  fail_if_success (suffices _ : ({qci}) → ({qcj}) → False from trivial; exact fun h1 h2 => h1 h2)",
+                            f"  fail_if_success (suffices _ : ({qci}) → ({qcj}) → False from trivial; exact fun h1 h2 => h2 h1)",
                             "  trivial",
                         ]
                     )
-            arrow_chain = " → ".join([f"({c})" for c in children] + [f"({target_prop})"])
-            bind_lines.append(f"example : {arrow_chain} := {red_decl}")
+            arrow_chain = " → ".join([f"({_qualify_if_ident(c)})" for c in children] + [f"({q_target})"])
+            bind_lines.append(f"example : {arrow_chain} := {_qualify_if_ident(red_decl)}")
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".lean", delete=False, encoding="utf-8"
@@ -747,8 +1094,8 @@ def run_lean_checks(
 
         try:
             print(
-                f"[INFO] Verifying {len(direct_checks)} milestone binding(s) and "
-                f"{len(reduction_checks)} exact reduction(s)..."
+                f"[INFO] Verifying {len(seen_sig_checks)} protected subproblem signature(s), "
+                f"{len(direct_checks)} milestone binding(s), and {len(reduction_checks)} exact reduction(s)..."
             )
             bind_proc = subprocess.run(
                 [lake_bin, "env", "lean", str(bind_probe)],
@@ -762,28 +1109,30 @@ def run_lean_checks(
                 print(bind_proc.stderr, file=sys.stderr)
             if bind_proc.returncode != 0:
                 errors.append(
-                    "Milestone binding / exact reduction type or anti-vacuity verification failed "
-                    "(proof/reduction must match exact `C1 → ... → Target` type and no child may equal `Target` or `False`)"
+                    "Protected subproblem signature / milestone binding / exact reduction type or anti-vacuity "
+                    "verification failed in Lean 4 kernel"
                 )
         finally:
             bind_probe.unlink(missing_ok=True)
 
-    # 3. Axiom whitelist check via `#print axioms` on all theorems + all bound proofs/reductions
+    # 3. Axiom whitelist check via `#print axioms` on all theorems + bound proofs/reductions + subproblems
+    subproblem_decls = [e["decl"] for e in registry_entries if e["source_file"] == SUBPROBLEMS_FILE_REL]
     axiom_decls = list(
         dict.fromkeys(
             theorem_decls
             + [d for _, _, d in direct_checks]
             + [r for _, _, r, _ in reduction_checks]
+            + subproblem_decls
         )
     )
     if not axiom_decls:
-        print(f"[INFO] No public theorem/lemma declarations found in {ROOT_MODULE}/Proofs/ to check axioms.")
+        print(f"[INFO] No public declarations found to check axioms.")
         return errors
 
     probe_lines = [f"import {m}" for m in modules]
     probe_lines.append("")
     for decl in axiom_decls:
-        probe_lines.append(f"#print axioms {decl}")
+        probe_lines.append(f"#print axioms {_qualify_if_ident(decl)}")
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".lean", delete=False, encoding="utf-8"
@@ -837,34 +1186,59 @@ def run_lean_checks(
     return errors
 
 
-def update_checksum_manifest(repo_root: Path, manifest_path: Path) -> None:
+def update_checksum_manifest(repo_root: Path, manifest_path: Path, subproblems_path: Path) -> None:
+    if not subproblems_path.exists():
+        raise FileNotFoundError(f"Missing subproblem registry: {subproblems_path}")
+    roadmap_path = repo_root / "roadmap.json"
+    if not roadmap_path.exists():
+        raise FileNotFoundError("Missing roadmap.json")
+
+    # 1. Recompute canonical signature_sha256 for every entry in scripts/subproblems.json
+    reg_data = json.loads(subproblems_path.read_text(encoding="utf-8"))
+    for item in reg_data.get("subproblems", []):
+        if isinstance(item, dict) and isinstance(item.get("prop_signature"), str):
+            item["signature_sha256"] = compute_signature_sha256(item["prop_signature"])
+    subproblems_path.write_text(
+        json.dumps(reg_data, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    # 2. Validate subproblem registry against roadmap.json and Spec.lean / Subproblems.lean
+    roadmap_data = json.loads(roadmap_path.read_text(encoding="utf-8"))
+    _, _, reg_errors = load_and_validate_subproblems_registry(repo_root, subproblems_path, roadmap_data)
+    if reg_errors:
+        raise ValueError("Subproblem registry validation failed:\n  - " + "\n  - ".join(reg_errors))
+
+    # 3. Compute file SHA-256s + roadmap bindings hash + subproblem registry canonical hash
     files_data: dict[str, str] = {}
     for rel in enumerate_protected_files_for_manifest(repo_root):
         files_data[rel] = sha256_file(repo_root / rel)
 
-    roadmap_path = repo_root / "roadmap.json"
-    if not roadmap_path.exists():
-        raise FileNotFoundError("Missing roadmap.json")
-    roadmap_hash = canonical_roadmap_bindings_hash(json.loads(roadmap_path.read_text(encoding="utf-8")))
+    roadmap_hash = canonical_roadmap_bindings_hash(roadmap_data)
+    subproblems_hash = canonical_subproblems_registry_hash(reg_data)
 
     payload = {
-        "schema_version": 2,
+        "schema_version": MANIFEST_SCHEMA_VERSION,
         "roadmap_bindings_sha256": roadmap_hash,
+        "subproblems_registry_sha256": subproblems_hash,
         "files": files_data,
     }
     manifest_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"[OK] Updated {manifest_path} ({len(files_data)} protected files + roadmap bindings hash)")
+    print(
+        f"[OK] Updated {manifest_path} ({len(files_data)} protected files, "
+        f"{len(reg_data.get('subproblems', []))} registered subproblems, schema_version={MANIFEST_SCHEMA_VERSION})"
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=f"Verify {ROOT_MODULE} proofs, protected files, milestone bindings, reductions, and axioms."
+        description=f"Verify {ROOT_MODULE} proofs, protected files, subproblem registry, milestone bindings, reductions, and axioms."
     )
     parser.add_argument(
         "--mode",
         choices=["static", "full"],
         default="static",
-        help="Verification mode: `static` (anti-cheat + protected-path guard) or `full` (+ lake build + bindings + axioms).",
+        help="Verification mode: `static` (anti-cheat + protected-path & subproblem registry guard) or `full` (+ lake build + bindings + axioms).",
     )
     parser.add_argument(
         "--base-ref",
@@ -882,6 +1256,11 @@ def main() -> int:
         help="Path to trusted spec_checksums.json manifest (defaults to <repo-root>/scripts/spec_checksums.json).",
     )
     parser.add_argument(
+        "--subproblems",
+        default=None,
+        help="Path to trusted scripts/subproblems.json registry (defaults to <repo-root>/scripts/subproblems.json).",
+    )
+    parser.add_argument(
         "--require-lean",
         action="store_true",
         help="Fail if `lake` is unavailable in `--mode full`.",
@@ -894,30 +1273,45 @@ def main() -> int:
     parser.add_argument(
         "--update-spec-checksums",
         action="store_true",
-        help="Maintainer-only: regenerate scripts/spec_checksums.json from current protected files and exit.",
+        help="Maintainer-only: recompute subproblem signature hashes and regenerate scripts/spec_checksums.json.",
     )
     args = parser.parse_args()
 
     repo_root = Path(args.repo_root).resolve() if args.repo_root else Path(__file__).resolve().parent.parent
     manifest_path = Path(args.manifest).resolve() if args.manifest else (repo_root / CHECKSUM_MANIFEST_REL)
+    subproblems_path = Path(args.subproblems).resolve() if args.subproblems else (repo_root / SUBPROBLEMS_REGISTRY_REL)
 
     if args.update_spec_checksums:
-        update_checksum_manifest(repo_root, manifest_path)
+        update_checksum_manifest(repo_root, manifest_path, subproblems_path)
         return 0
 
     errors: list[str] = []
 
-    # 1. Protected-path immutability & roadmap binding integrity
-    errors.extend(check_protected_immutability(repo_root, manifest_path, args.base_ref, args.allow_spec_change))
+    # 1. Protected-path immutability, roadmap binding integrity & protected subproblem registry
+    errors.extend(
+        check_protected_immutability(
+            repo_root, manifest_path, subproblems_path, args.base_ref, args.allow_spec_change
+        )
+    )
     roadmap, roadmap_errors = load_trusted_roadmap(repo_root, args.base_ref, args.allow_spec_change)
     errors.extend(roadmap_errors)
+    registry_entries, allowed_by_target, reg_errors = load_and_validate_subproblems_registry(
+        repo_root, subproblems_path, roadmap
+    )
+    errors.extend(reg_errors)
 
-    # 2. Static checks & unauthorized Lean file guard
+    # 2. Static checks, unauthorized Lean file guard & proof namespace isolation
     errors.extend(check_unauthorized_lean_files(repo_root))
 
     spec_path = repo_root / ROOT_MODULE / "Spec.lean"
     if spec_path.exists():
         errors.extend(check_static_file(repo_root, spec_path, is_spec=True))
+
+    sub_lean_path = repo_root / SUBPROBLEMS_FILE_REL
+    if sub_lean_path.exists():
+        errors.extend(check_static_file(repo_root, sub_lean_path, is_spec=True))
+    else:
+        errors.append(f"Missing protected subproblem declaration file `{SUBPROBLEMS_FILE_REL}`")
 
     root_path = repo_root / f"{ROOT_MODULE}.lean"
     if root_path.exists():
@@ -927,19 +1321,31 @@ def main() -> int:
     proof_files = sorted(proofs_dir.rglob("*.lean")) if proofs_dir.exists() else []
     for pf in proof_files:
         errors.extend(check_static_file(repo_root, pf, is_spec=False))
+        errors.extend(check_proof_namespace_isolation(repo_root, pf))
 
-    # 2b. Static milestone & reduction registration checks (blocks unregistered/empty/Target/False children early)
+    # 2b. Static milestone & whitelist-only reduction registration checks
     if roadmap is not None:
         all_public_decls_static: set[str] = set()
         for pf in proof_files:
             _, pubs = extract_proof_declarations(pf)
             all_public_decls_static.update(pubs)
-        _, _, meta_errors = collect_milestone_checks(repo_root, roadmap, all_public_decls_static)
+        _, _, meta_errors = collect_milestone_checks(
+            repo_root, roadmap, all_public_decls_static, allowed_by_target
+        )
         errors.extend(meta_errors)
 
-    # 3. Lean build, milestone/reduction bindings, and axiom whitelist
+    # 3. Lean build, protected subproblem signature checks, milestone/reduction bindings, and axiom whitelist
     if args.mode == "full" and not errors:
-        errors.extend(run_lean_checks(repo_root, proof_files, roadmap, require_lean=args.require_lean))
+        errors.extend(
+            run_lean_checks(
+                repo_root,
+                proof_files,
+                roadmap,
+                registry_entries,
+                allowed_by_target,
+                require_lean=args.require_lean,
+            )
+        )
 
     if errors:
         print("\n[FAIL] Verification failed with the following errors:", file=sys.stderr)
@@ -947,7 +1353,10 @@ def main() -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print(f"[PASS] All `{args.mode}` checks passed ({len(proof_files)} proof file(s) scanned).")
+    print(
+        f"[PASS] All `{args.mode}` checks passed "
+        f"({len(proof_files)} proof file(s) scanned, {len(registry_entries)} registered subproblem(s))."
+    )
     return 0
 
 

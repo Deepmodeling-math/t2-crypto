@@ -5,6 +5,7 @@
   "lean_toolchain": "leanprover/lean4:v4.34.1",
   "spec_files": [
     "T2Crypto/Spec.lean",
+    "T2Crypto/Subproblems.lean",
     "T2Crypto/Suggested.lean"
   ],
   "milestones": [

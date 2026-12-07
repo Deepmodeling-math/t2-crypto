@@ -27,6 +27,7 @@ jobs:
 
           protected_exact = {
               "T2Crypto/Spec.lean",
+              "T2Crypto/Subproblems.lean",
               "T2Crypto/Suggested.lean",
               "T2Crypto.lean",
               "lakefile.toml",

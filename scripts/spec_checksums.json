@@ -1,17 +1,20 @@
 {
   "files": {
-    ".github/CODEOWNERS": "97fec85abe441f4aca0bf2299890f43664bf592124bc811b49d64b953cc636dd",
+    ".github/CODEOWNERS": "a9d828fcf847d802c1d6f14d042a073ceb63b1209b0b1329fb0d495807165e6c",
     ".github/PULL_REQUEST_TEMPLATE.md": "ff6b6118070cf3b1c6051aec8c0ba2c68d99fb503d15eb248db8f9317e1f5b74",
-    ".github/workflows/ci.yml": "2f179679d157409aa9555524e0553fe3535f551cd31d4341eb7865a0e911e3c8",
-    ".github/workflows/pr-guard.yml": "0327df4f2722afbde9d3a589fb7a9966a219199b571f2c89cc75424baf5fdf95",
-    "T2Crypto.lean": "2ab1357c270e3e877460b32ccf116385e40e9697eb3ece9516065e43dce0dc65",
+    ".github/workflows/ci.yml": "d421f97905977cd7d357f4c3ed146b82f8b5e4b117c853c195859efc5f4e0630",
+    ".github/workflows/pr-guard.yml": "f8e0c3015e1c1de05921db5cbf482e574b39af3070cbcefa9c3b547a01daab0a",
+    "T2Crypto.lean": "ad416d82943ad92c89333c8b93dfa3e741f4e223cc9dd233efa8a6a85ae18851",
     "T2Crypto/Spec.lean": "f22599494f46cf3639e8a1cc0c6f9660a21be12e4c43916fab713a4e2dfc176c",
+    "T2Crypto/Subproblems.lean": "d5be3b72ba12be904b65089eef8b75813da89cc9eaa1f7105e358ee003589097",
     "T2Crypto/Suggested.lean": "415e9a6c0ab7b8287e2e12f274bf8805345eb3a5cbd0f53561a4733ea9b13dfc",
     "lake-manifest.json": "28878032d6d6767ca3e0df4e2450900fa04726a98c4475f497a75602cd57bb59",
     "lakefile.toml": "2bd04397bd474795aa57ab8521e6a039e76b4c19f000fae3f661ecbed3e69fe3",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
-    "scripts/verify_pr.py": "5f3624536567c49b4eca1c39dcd33a12705c6403d52f1925f6d1283e7d74541b"
+    "scripts/subproblems.json": "d0ee629f919087168836f72d8b024c53b8999cb59bd5b994ace495b4fc36347f",
+    "scripts/verify_pr.py": "77fa64a1c4e5c712b135f03dfb39cd4674e2ae92f00aaaee34e381e046859760"
   },
-  "roadmap_bindings_sha256": "91f351efab1faba907c0af832f6630e6570734ba16512211c41eccad15318f59",
-  "schema_version": 2
+  "roadmap_bindings_sha256": "12d753057849b9048e0a812dc89392601b7d4b4bec08bb3a03f8589192b6d9cc",
+  "schema_version": 3,
+  "subproblems_registry_sha256": "556779848a111754ea15069b1712e460e519f19408872352e7bcabfcd2e70672"
 }

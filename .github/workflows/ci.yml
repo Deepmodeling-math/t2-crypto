@@ -32,9 +32,11 @@ jobs:
             mkdir -p "${TRUSTED_DIR}"
             git show "origin/${{ github.base_ref }}:scripts/verify_pr.py" > "${TRUSTED_DIR}/verify_pr.py"
             git show "origin/${{ github.base_ref }}:scripts/spec_checksums.json" > "${TRUSTED_DIR}/spec_checksums.json"
+            git show "origin/${{ github.base_ref }}:scripts/subproblems.json" > "${TRUSTED_DIR}/subproblems.json"
             python3 "${TRUSTED_DIR}/verify_pr.py" \
               --repo-root "${GITHUB_WORKSPACE}" \
               --manifest "${TRUSTED_DIR}/spec_checksums.json" \
+              --subproblems "${TRUSTED_DIR}/subproblems.json" \
               --mode static \
               --base-ref "origin/${{ github.base_ref }}"
           else
@@ -60,6 +62,7 @@ jobs:
           mkdir -p "${TRUSTED_DIR}"
           git show "origin/${{ github.base_ref }}:scripts/verify_pr.py" > "${TRUSTED_DIR}/verify_pr.py"
           git show "origin/${{ github.base_ref }}:scripts/spec_checksums.json" > "${TRUSTED_DIR}/spec_checksums.json"
+          git show "origin/${{ github.base_ref }}:scripts/subproblems.json" > "${TRUSTED_DIR}/subproblems.json"
           git checkout "origin/${{ github.base_ref }}" -- \
             .github/ \
             scripts/ \
@@ -68,6 +71,7 @@ jobs:
             lake-manifest.json \
             T2Crypto.lean \
             T2Crypto/Spec.lean \
+            T2Crypto/Subproblems.lean \
             T2Crypto/Suggested.lean
 
       - name: Setup Lean 4, fetch Mathlib cache, and build T2Crypto
@@ -86,6 +90,7 @@ jobs:
             python3 "${RUNNER_TEMP}/trusted-ci/verify_pr.py" \
               --repo-root "${GITHUB_WORKSPACE}" \
               --manifest "${RUNNER_TEMP}/trusted-ci/spec_checksums.json" \
+              --subproblems "${RUNNER_TEMP}/trusted-ci/subproblems.json" \
               --mode full \
               --base-ref "origin/${{ github.base_ref }}" \
               --require-lean

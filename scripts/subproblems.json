@@ -1,0 +1,74 @@
+{
+  "repo": "Deepmodeling-math/t2-crypto",
+  "root_module": "T2Crypto",
+  "schema_version": 1,
+  "subproblems": [
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.Subproblems.M1_LatticeAddClosureProp",
+      "id": "M1.1",
+      "milestone": "M1",
+      "note": "Additive closure of q-ary orthogonal lattice Λ_q^⊥(A).",
+      "prop_signature": "∀ {n m q : ℕ} (A : Fin n → Fin m → ZMod q) (x y : Fin m → ℤ), T2Crypto.IsQaryLatticeMem A x → T2Crypto.IsQaryLatticeMem A y → T2Crypto.IsQaryLatticeMem A (x + y)",
+      "signature_sha256": "805ce628fc1bdf191d487faff30ad3ac651e0d2deb1a95d9819c9e2fdd36f286",
+      "source_file": "T2Crypto/Subproblems.lean",
+      "target_prop": "T2Crypto.M1_QaryLatticeSubgroupProp"
+    },
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.Subproblems.M1_LatticeNegClosureProp",
+      "id": "M1.2",
+      "milestone": "M1",
+      "note": "Negation closure of q-ary orthogonal lattice Λ_q^⊥(A).",
+      "prop_signature": "∀ {n m q : ℕ} (A : Fin n → Fin m → ZMod q) (x : Fin m → ℤ), T2Crypto.IsQaryLatticeMem A x → T2Crypto.IsQaryLatticeMem A (-x)",
+      "signature_sha256": "2e2cb2ce88e7fcfd593509c54d016152ecee274903910b2fe5b60db5d4e610b6",
+      "source_file": "T2Crypto/Subproblems.lean",
+      "target_prop": "T2Crypto.M1_QaryLatticeSubgroupProp"
+    },
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.Subproblems.M2_L2SqLeL1SqProp",
+      "id": "M2.1",
+      "milestone": "M2",
+      "note": "Squared Euclidean norm bounded by squared ℓ₁ norm.",
+      "prop_signature": "∀ {m : ℕ} (v : Fin m → ℤ), T2Crypto.l2NormSq v ≤ (T2Crypto.l1Norm v) ^ 2",
+      "signature_sha256": "c92771f34a993fdde497685c0abfbed5a96544e01450d8fa192e3ba1c137c6b5",
+      "source_file": "T2Crypto/Subproblems.lean",
+      "target_prop": "T2Crypto.M2_NormInequalitiesProp"
+    },
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.Subproblems.M2_InfLeL1Prop",
+      "id": "M2.2",
+      "milestone": "M2",
+      "note": "Coordinate-wise ℓ∞ bound by ℓ₁ norm.",
+      "prop_signature": "∀ {m : ℕ} (v : Fin m → ℤ), T2Crypto.IsInfBounded v (T2Crypto.l1Norm v)",
+      "signature_sha256": "022badd60e4a363c88e2bfcd1f91e570009068c2c113493319a8608015e9823a",
+      "source_file": "T2Crypto/Subproblems.lean",
+      "target_prop": "T2Crypto.M2_NormInequalitiesProp"
+    },
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.M3_PigeonholeSISExistenceProp",
+      "id": "M5.up.M3",
+      "milestone": "M5",
+      "note": "Authorized upstream frozen Spec milestone M3 for M5 SIS Euclidean existence.",
+      "prop_signature": "∀ {n m q B : ℕ} (A : Fin n → Fin m → ZMod q), 1 ≤ q → q ^ n < (B + 1) ^ m → ∃ x : Fin m → ℤ, x ≠ 0 ∧ T2Crypto.IsInfBounded x B ∧ T2Crypto.IsQaryLatticeMem A x",
+      "signature_sha256": "4489798f3f1d433a6382cb8d257bc6b7d8759403a5563a6b031e28a6bd729e19",
+      "source_file": "T2Crypto/Spec.lean",
+      "target_prop": "T2Crypto.MainTheoremStatement"
+    },
+    {
+      "approved_by": "Osgood001",
+      "decl": "T2Crypto.Subproblems.M5_InfOneImpliesL2SqLeMProp",
+      "id": "M5.1",
+      "milestone": "M5",
+      "note": "Any {-1,0,1}-valued vector in ℤ^m has squared Euclidean norm at most m.",
+      "prop_signature": "∀ {m : ℕ} (x : Fin m → ℤ), T2Crypto.IsInfBounded x 1 → T2Crypto.l2NormSq x ≤ m",
+      "signature_sha256": "5eabdfbe5ac57d0eaeaab934e98b935cc24740f8690ba6c47b712f0d1cc13c98",
+      "source_file": "T2Crypto/Subproblems.lean",
+      "target_prop": "T2Crypto.MainTheoremStatement"
+    }
+  ],
+  "subproblems_file": "T2Crypto/Subproblems.lean"
+}
