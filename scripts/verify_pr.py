@@ -8,9 +8,10 @@ Checks:
      lakefile.toml, lean-toolchain, lake-manifest.json, scripts/, .github/, and roadmap.json bindings.
   2. Static anti-cheat guard on T2Crypto.lean, T2Crypto/Spec.lean, and T2Crypto/Proofs/**/*.lean
      (forbids sorry/admit/axiom/unsafe/native_decide/bv_decide/metaprogramming/blanket Mathlib import
-     and unauthorized .lean files outside T2Crypto/Proofs/).
-  3. Lean 4 kernel build (`lake build`), dynamic milestone & reduction `example` type verification,
-     and `#print axioms` whitelist check (only {propext, Classical.choice, Quot.sound} allowed).
+     and unauthorized .lean files outside T2Crypto/Proofs/), plus reduction `children` registration guard.
+  3. Lean 4 kernel build (`lake build`), exact milestone & reduction `example` type verification
+     (`example : C1 → C2 → ... → Target := red_decl`), anti-vacuity child checks (forbidding Target/False
+     and trivial wrappers), and `#print axioms` whitelist check (only {propext, Classical.choice, Quot.sound}).
 """
 
 from __future__ import annotations
@@ -43,6 +44,10 @@ PROTECTED_PREFIXES = (
     ".github/",
 )
 CHECKSUM_MANIFEST_REL = "scripts/spec_checksums.json"
+
+# Strict Lean identifier pattern for reduction `children` (prevents code injection & requires named Prop nodes)
+CHILD_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*$")
+FORBIDDEN_CHILD_NAMES = {"False", "True"}
 
 # Forbidden standalone tokens in T2Crypto/Proofs/**/*.lean and T2Crypto.lean
 FORBIDDEN_PROOF_TOKENS = [
@@ -93,7 +98,7 @@ def sha256_file(path: Path) -> str:
 
 
 def canonical_roadmap_bindings_hash(roadmap_data: dict) -> str:
-    """Hash the immutable binding schema of roadmap.json (allows status/owner updates only)."""
+    """Hash the immutable binding schema of roadmap.json (allows status/owner/reductions updates only)."""
     immutable = {
         "repo": roadmap_data.get("repo"),
         "lean_toolchain": roadmap_data.get("lean_toolchain"),
@@ -263,14 +268,20 @@ def load_trusted_roadmap(repo_root: Path, base_ref: str | None, allow_spec_chang
                 if canonical_roadmap_bindings_hash(base_roadmap) != canonical_roadmap_bindings_hash(head_roadmap):
                     errors.append(
                         "PR modifies immutable milestone bindings/files in `roadmap.json` "
-                        "(only `status` and `owner` may change in proof PRs)"
+                        "(only `status`, `owner`, and `reductions` may change in proof PRs)"
                     )
-                # Use base bindings as authoritative, merged with HEAD status for DONE-claim checks
-                head_status = {m["id"]: m.get("status") for m in head_roadmap.get("milestones", []) if "id" in m}
+                # Use base bindings as authoritative, merged with HEAD status & reductions
+                head_by_id = {m["id"]: m for m in head_roadmap.get("milestones", []) if "id" in m}
                 merged = json.loads(json.dumps(base_roadmap))
                 for m in merged.get("milestones", []):
-                    if m.get("id") in head_status:
-                        m["status"] = head_status[m["id"]]
+                    mid = m.get("id")
+                    if mid in head_by_id:
+                        hm = head_by_id[mid]
+                        m["status"] = hm.get("status")
+                        if "reductions" in hm:
+                            m["reductions"] = hm["reductions"]
+                        else:
+                            m.setdefault("reductions", [])
                 return merged, errors
             except Exception as exc:
                 errors.append(f"Failed parsing `{base_ref}:roadmap.json`: {exc}")
@@ -408,7 +419,6 @@ def extract_proof_declarations(path: Path) -> tuple[list[str], list[str]]:
                 elif kind == "ns" and name and name.endswith("." + target):
                     scope_stack[-1] = ("ns", name[: -(len(target) + 1)])
                 else:
-                    # Search backwards for matching named scope
                     for idx in range(len(scope_stack) - 1, -1, -1):
                         if scope_stack[idx][1] == target:
                             del scope_stack[idx:]
@@ -444,19 +454,76 @@ def find_lake_binary() -> str | None:
     return None
 
 
+def validate_reduction_children(
+    m_id: str,
+    target_prop: str,
+    red_decl: str,
+    children: object,
+) -> list[str]:
+    """Statically validate that a reduction's `children` list is non-empty, safe, and excludes Target/False/True."""
+    errors: list[str] = []
+    if not isinstance(children, list) or len(children) == 0:
+        return [
+            f"Reduction `{red_decl}` ({m_id}) must register a non-empty `children` list in `roadmap.json` "
+            f"(empty reductions are forbidden)."
+        ]
+
+    target_stripped = target_prop.strip()
+    target_short = target_stripped.rsplit(".", 1)[-1] if CHILD_IDENT_RE.match(target_stripped) else None
+    seen: set[str] = set()
+
+    for idx, child in enumerate(children):
+        if not isinstance(child, str) or not child.strip():
+            errors.append(f"Reduction `{red_decl}` ({m_id}) child #{idx + 1} must be a non-empty string.")
+            continue
+        c = child.strip()
+        if not CHILD_IDENT_RE.match(c):
+            errors.append(
+                f"Reduction `{red_decl}` ({m_id}) child `{c}` must be a qualified Lean proposition identifier "
+                f"(matching `{CHILD_IDENT_RE.pattern}`; define named sub-problem `Prop`s instead of inline expressions)."
+            )
+            continue
+
+        parts = set(c.split("."))
+        bad_toks = sorted(parts.intersection(FORBIDDEN_PROOF_TOKENS))
+        if bad_toks:
+            errors.append(f"Reduction `{red_decl}` ({m_id}) child `{c}` contains forbidden token(s): {bad_toks}.")
+            continue
+
+        short = c.rsplit(".", 1)[-1]
+        if c in FORBIDDEN_CHILD_NAMES or short in FORBIDDEN_CHILD_NAMES:
+            errors.append(
+                f"Reduction `{red_decl}` ({m_id}) forbids trivial/vacuous child `{c}` (`False`/`True` not allowed)."
+            )
+            continue
+
+        if c == target_stripped or (target_short is not None and short == target_short):
+            errors.append(
+                f"Reduction `{red_decl}` ({m_id}) forbids self-referential child `{c}` matching target `{target_stripped}`."
+            )
+            continue
+
+        if c in seen:
+            errors.append(f"Reduction `{red_decl}` ({m_id}) lists duplicate child `{c}`.")
+            continue
+        seen.add(c)
+
+    return errors
+
+
 def collect_milestone_checks(
     repo_root: Path,
     roadmap: dict | None,
     all_public_decls: set[str],
-) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], list[str]]:
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str, list[str]]], list[str]]:
     """
-    Build direct milestone proof binding checks and reduction chain checks.
+    Build direct milestone proof binding checks and exact-type reduction checks.
     Returns (direct_checks, reduction_checks, errors).
       - direct_checks: list of (milestone_id, target_prop, proof_decl)
-      - reduction_checks: list of (milestone_id, target_prop, reduction_decl)
+      - reduction_checks: list of (milestone_id, target_prop, reduction_decl, children)
     """
     direct_checks: list[tuple[str, str, str]] = []
-    reduction_checks: list[tuple[str, str, str]] = []
+    reduction_checks: list[tuple[str, str, str, list[str]]] = []
     errors: list[str] = []
 
     if not roadmap:
@@ -472,11 +539,61 @@ def collect_milestone_checks(
         bindings = m.get("bindings", [])
         milestone_matched_any = False
 
+        # Map allowed reduction decl -> target_prop within this milestone
+        milestone_red_to_target: dict[str, str] = {}
+        for b in bindings:
+            tprop = b["target_prop"]
+            for r in b.get("reduction_decls", []):
+                milestone_red_to_target[r] = tprop
+                known_reduction_decls.add(r)
+
+        # Validate `reductions` registrations in roadmap.json for this milestone
+        raw_reductions = m.get("reductions", [])
+        registered_reductions: dict[str, list[str]] = {}
+        seen_in_roadmap_decls: set[str] = set()
+
+        if raw_reductions is None:
+            raw_reductions = []
+        if not isinstance(raw_reductions, list):
+            errors.append(f"Milestone {m_id} field `reductions` in `roadmap.json` must be a list.")
+        else:
+            for idx, entry in enumerate(raw_reductions):
+                if not isinstance(entry, dict):
+                    errors.append(f"Milestone {m_id} `reductions[{idx}]` in `roadmap.json` must be an object.")
+                    continue
+                decl = entry.get("decl")
+                if not isinstance(decl, str) or not decl.strip():
+                    errors.append(f"Milestone {m_id} `reductions[{idx}]` in `roadmap.json` is missing string field `decl`.")
+                    continue
+                decl = decl.strip()
+                if decl not in milestone_red_to_target:
+                    errors.append(
+                        f"Milestone {m_id} `reductions[{idx}]` registers unknown reduction `{decl}` "
+                        f"(expected one of {sorted(milestone_red_to_target.keys())})."
+                    )
+                    continue
+                if decl in seen_in_roadmap_decls:
+                    errors.append(f"Milestone {m_id} has duplicate `reductions` entry for `{decl}` in `roadmap.json`.")
+                    continue
+                seen_in_roadmap_decls.add(decl)
+
+                child_errs = validate_reduction_children(
+                    m_id, milestone_red_to_target[decl], decl, entry.get("children")
+                )
+                errors.extend(child_errs)
+
+                if decl not in all_public_decls:
+                    errors.append(
+                        f"Reduction `{decl}` is registered in `roadmap.json` ({m_id}), "
+                        f"but no matching public declaration was found in `{ROOT_MODULE}/Proofs/`."
+                    )
+                elif not child_errs:
+                    registered_reductions[decl] = [c.strip() for c in entry["children"]]
+
         for b in bindings:
             target_prop = b["target_prop"]
             proof_candidates = [b["proof_decl"]] + list(b.get("proof_aliases", []))
             reduction_candidates = list(b.get("reduction_decls", []))
-            known_reduction_decls.update(reduction_candidates)
 
             found_proofs = [d for d in proof_candidates if d in all_public_decls]
             found_reductions = [d for d in reduction_candidates if d in all_public_decls]
@@ -487,7 +604,14 @@ def collect_milestone_checks(
             for d in found_proofs:
                 direct_checks.append((m_id, target_prop, d))
             for r in found_reductions:
-                reduction_checks.append((m_id, target_prop, r))
+                if r in registered_reductions:
+                    reduction_checks.append((m_id, target_prop, r, registered_reductions[r]))
+                elif r not in seen_in_roadmap_decls:
+                    errors.append(
+                        f"Reduction declaration `{r}` ({m_id}) is missing a `children` registration in `roadmap.json` "
+                        f"(add `{{\"decl\": \"{r}\", \"children\": [\"<Sub1Prop>\", ...]}}` under {m_id}.reductions; "
+                        f"empty or self-referential reductions like `Target → Target` or `False → Target` are forbidden)."
+                    )
 
             if m_done and not found_proofs:
                 errors.append(
@@ -508,7 +632,7 @@ def collect_milestone_checks(
         if decl.endswith("_reduce") and decl not in known_reduction_decls:
             errors.append(
                 f"Unregistered reduction declaration `{decl}`: name reductions using a milestone entry "
-                f"from `roadmap.json` (e.g. `{ROOT_MODULE}.Proofs.M3_reduce`) so CI can type-verify its target."
+                f"from `roadmap.json` (e.g. `{ROOT_MODULE}.Proofs.M3_reduce`) and register its `children`."
             )
 
     return direct_checks, reduction_checks, errors
@@ -565,7 +689,7 @@ def run_lean_checks(
     if "declaration uses 'sorry'" in combined_out or "declaration uses `sorry`" in combined_out:
         errors.append("`lake build` reported a declaration using `sorry`")
 
-    # 2. Milestone direct proof & reduction binding checks (`example : <TargetProp> := <ProofTerm>`)
+    # 2. Milestone direct proof & exact reduction binding checks (`example : C1 → ... → Target := red`)
     direct_checks, reduction_checks, bind_meta_errors = collect_milestone_checks(
         repo_root, roadmap, all_public_decls_set
     )
@@ -574,27 +698,46 @@ def run_lean_checks(
     if direct_checks or reduction_checks:
         bind_lines = [f"import {m}" for m in modules]
         bind_lines.append("")
-        if reduction_checks:
-            bind_lines.extend(
-                [
-                    "namespace _VerifyPR",
-                    "class IsReductionTail (Target : Prop) (T : Prop) : Prop",
-                    "instance (priority := 1000) {Target : Prop} : IsReductionTail Target Target where",
-                    "instance (priority := 10) {Target P T : Prop} [IsReductionTail Target T] :",
-                    "    IsReductionTail Target (P → T) where",
-                    "theorem verifyReduction {Target P T : Prop} [IsReductionTail Target T] (_ : P → T) : True := trivial",
-                    "end _VerifyPR",
-                    "",
-                ]
-            )
+
         for m_id, target_prop, proof_decl in direct_checks:
             bind_lines.append(f"-- Direct milestone binding ({m_id})")
             bind_lines.append(f"example : {target_prop} := {proof_decl}")
-        for m_id, target_prop, red_decl in reduction_checks:
-            bind_lines.append(f"-- Decomposition reduction binding ({m_id})")
+
+        for m_id, target_prop, red_decl, children in reduction_checks:
             bind_lines.append(
-                f"example : True := _VerifyPR.verifyReduction (Target := {target_prop}) {red_decl}"
+                f"-- Decomposition reduction binding ({m_id}): exact type & anti-vacuity child checks"
             )
+            for c in children:
+                bind_lines.append(f"example : Prop := ({c})")
+                bind_lines.extend(
+                    [
+                        "example : True := by",
+                        f"  fail_if_success (suffices _ : ({c}) = ({target_prop}) from trivial; exact rfl)",
+                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h)",
+                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h.1)",
+                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h.2)",
+                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => h trivial)",
+                        f"  fail_if_success (suffices _ : ({c}) = False from trivial; exact rfl)",
+                        f"  fail_if_success (suffices _ : ({c}) → ({target_prop}) from trivial; exact fun h => False.elim h)",
+                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; intro h; cases h; done)",
+                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; simp [{c}]; done)",
+                        f"  fail_if_success (suffices _ : ¬({c}) from trivial; dsimp [{c}]; decide; done)",
+                        "  trivial",
+                    ]
+                )
+            for i in range(len(children)):
+                for j in range(i + 1, len(children)):
+                    ci, cj = children[i], children[j]
+                    bind_lines.extend(
+                        [
+                            "example : True := by",
+                            f"  fail_if_success (suffices _ : ({ci}) → ({cj}) → False from trivial; exact fun h1 h2 => h1 h2)",
+                            f"  fail_if_success (suffices _ : ({ci}) → ({cj}) → False from trivial; exact fun h1 h2 => h2 h1)",
+                            "  trivial",
+                        ]
+                    )
+            arrow_chain = " → ".join([f"({c})" for c in children] + [f"({target_prop})"])
+            bind_lines.append(f"example : {arrow_chain} := {red_decl}")
 
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".lean", delete=False, encoding="utf-8"
@@ -605,7 +748,7 @@ def run_lean_checks(
         try:
             print(
                 f"[INFO] Verifying {len(direct_checks)} milestone binding(s) and "
-                f"{len(reduction_checks)} reduction chain(s)..."
+                f"{len(reduction_checks)} exact reduction(s)..."
             )
             bind_proc = subprocess.run(
                 [lake_bin, "env", "lean", str(bind_probe)],
@@ -619,8 +762,8 @@ def run_lean_checks(
                 print(bind_proc.stderr, file=sys.stderr)
             if bind_proc.returncode != 0:
                 errors.append(
-                    "Milestone binding / reduction `example` type verification failed "
-                    "(proof or reduction type does not match frozen Spec target proposition)"
+                    "Milestone binding / exact reduction type or anti-vacuity verification failed "
+                    "(proof/reduction must match exact `C1 → ... → Target` type and no child may equal `Target` or `False`)"
                 )
         finally:
             bind_probe.unlink(missing_ok=True)
@@ -630,7 +773,7 @@ def run_lean_checks(
         dict.fromkeys(
             theorem_decls
             + [d for _, _, d in direct_checks]
-            + [r for _, _, r in reduction_checks]
+            + [r for _, _, r, _ in reduction_checks]
         )
     )
     if not axiom_decls:
@@ -784,6 +927,15 @@ def main() -> int:
     proof_files = sorted(proofs_dir.rglob("*.lean")) if proofs_dir.exists() else []
     for pf in proof_files:
         errors.extend(check_static_file(repo_root, pf, is_spec=False))
+
+    # 2b. Static milestone & reduction registration checks (blocks unregistered/empty/Target/False children early)
+    if roadmap is not None:
+        all_public_decls_static: set[str] = set()
+        for pf in proof_files:
+            _, pubs = extract_proof_declarations(pf)
+            all_public_decls_static.update(pubs)
+        _, _, meta_errors = collect_milestone_checks(repo_root, roadmap, all_public_decls_static)
+        errors.extend(meta_errors)
 
     # 3. Lean build, milestone/reduction bindings, and axiom whitelist
     if args.mode == "full" and not errors:

@@ -12,10 +12,18 @@
 ## Milestone Binding & Decomposition Protocol
 
 1. **Direct Milestone Proof**: Implement the canonical proof declaration in `T2Crypto/Proofs/<Target>.lean`. CI automatically compiles `example : <TargetProp> := <ProofDecl>` and checks `#print axioms` ⊆ `{propext, Classical.choice, Quot.sound}`.
-2. **Problem Decomposition / Reduction (`Mx_reduce`)**: To decompose a milestone `Mx` into sub-problems without `sorry` or custom axioms, define sub-problem propositions (`Prop`) and prove:
+2. **Problem Decomposition / Reduction (`Mx_reduce`)**: To decompose a milestone `Mx` into sub-problems without `sorry` or custom axioms, define named sub-problem propositions (`Prop`) in `T2Crypto/Proofs/`, prove:
    ```lean
-   theorem M3_reduce : Sub1 → Sub2 → T2Crypto.M3_PigeonholeSISExistenceProp := by
+   def M3_Sub1Prop : Prop := ...
+   def M3_Sub2Prop : Prop := ...
+   theorem M3_reduce : M3_Sub1Prop → M3_Sub2Prop → T2Crypto.M3_PigeonholeSISExistenceProp := by
      ...
    ```
-   CI verifies the reduction chain against the frozen `<TargetProp>` via Lean kernel typechecking (`example`) and enforces 0 `sorry` / standard axioms only. A reduction keeps the milestone open for sub-problem proofs until the direct proof closes `<TargetProp>`.
+   and register its non-empty `children` list in `roadmap.json` under the milestone's `reductions` field:
+   ```json
+   "reductions": [
+     {"decl": "T2Crypto.Proofs.M3_reduce", "children": ["T2Crypto.Proofs.M3_Sub1Prop", "T2Crypto.Proofs.M3_Sub2Prop"]}
+   ]
+   ```
+   CI verifies the **exact type** `example : (C1) → (C2) → ... → (<TargetProp>) := <Mx_reduce>`, rejects empty `children`, `Target` itself (or aliases/wrappers), and `False` (or trivially refutable sub-problems), and enforces 0 `sorry` / standard axioms only. A reduction keeps the milestone open for sub-problem proofs until the direct proof closes `<TargetProp>`.
 3. **Protected Infrastructure**: Proof PRs may only add/edit files under `T2Crypto/Proofs/`. Do NOT modify `T2Crypto.lean`, `T2Crypto/Spec.lean`, `T2Crypto/Suggested.lean`, `scripts/`, `.github/`, `lakefile.toml`, `lean-toolchain`, or `lake-manifest.json`.

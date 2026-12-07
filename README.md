@@ -1,7 +1,7 @@
 # Deepmodeling-math/t2-crypto (T2 — Post-Quantum Lattice Cryptography)
 
 > **Formal Math Collaboration Arena · Track T2**
-> Modular Lean 4 (`v4.36.0` + Mathlib `v4.36.0`) repository for **Short Integer Solution (SIS) & Learning With Errors (LWE)** foundations and worst-case lattice reductions.
+> Modular Lean 4 (`v4.34.1` + Mathlib `v4.34.1`) repository for **Short Integer Solution (SIS) & Learning With Errors (LWE)** foundations and worst-case lattice reductions.
 > Live Arena Leaderboard: **https://math.verifytask.cn**
 
 ## Architecture & Rules

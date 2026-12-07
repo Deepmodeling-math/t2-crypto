@@ -2,7 +2,7 @@
   "repo": "Deepmodeling-math/t2-crypto",
   "problem": "Post-Quantum Lattice Cryptography: SIS & LWE Foundations and Reductions",
   "tier": "T2-cryptography",
-  "lean_toolchain": "leanprover/lean4:v4.36.0",
+  "lean_toolchain": "leanprover/lean4:v4.34.1",
   "spec_files": [
     "T2Crypto/Spec.lean",
     "T2Crypto/Suggested.lean"
@@ -52,6 +52,7 @@
           "reduction_decls": []
         }
       ],
+      "reductions": [],
       "status": "DONE",
       "owner": "Osgood001"
     },
@@ -78,6 +79,7 @@
           ]
         }
       ],
+      "reductions": [],
       "status": "OPEN",
       "owner": null
     },
@@ -104,6 +106,7 @@
           ]
         }
       ],
+      "reductions": [],
       "status": "OPEN",
       "owner": null
     },
@@ -130,6 +133,7 @@
           ]
         }
       ],
+      "reductions": [],
       "status": "OPEN",
       "owner": null
     },
@@ -156,6 +160,7 @@
           ]
         }
       ],
+      "reductions": [],
       "status": "OPEN",
       "owner": null
     },
@@ -183,6 +188,7 @@
           ]
         }
       ],
+      "reductions": [],
       "status": "OPEN",
       "owner": null
     }
