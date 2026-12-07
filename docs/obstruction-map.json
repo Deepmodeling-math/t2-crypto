@@ -1,0 +1,160 @@
+{
+  "schema_version": "obstruction-map-v1",
+  "track_id": "t2-crypto",
+  "generated_at": "2026-12-07T08:56:50Z",
+  "review_status": "AUTO_MINED",
+  "hypothesis_axes": {
+    "x_axis": {
+      "name": "Lattice Proof Technique",
+      "name_zh": "格密码证明技术范式",
+      "values": [
+        "Algebraic-Subgroup",
+        "Pigeonhole-Combinatorial",
+        "Geometry-of-Numbers",
+        "Crypto-Reduction"
+      ]
+    },
+    "y_axis": {
+      "name": "Track Layer",
+      "name_zh": "赛道阶段层级",
+      "values": [
+        "Stage1-Foundations",
+        "Stage2-Security-Reductions",
+        "Frontier-WorstCase"
+      ]
+    },
+    "cells": [
+      {
+        "cell_id": "T2-C1",
+        "x": "Algebraic-Subgroup",
+        "y": "Stage1-Foundations",
+        "label": "Λ_q^⊥(A) Closure & LWE Linearity (M1, M4)",
+        "label_zh": "正交格子群封闭性与 LWE 线性噪声界（M1, M4）",
+        "novelty_priority": "medium",
+        "known_dead_end": false
+      },
+      {
+        "cell_id": "T2-C2",
+        "x": "Pigeonhole-Combinatorial",
+        "y": "Stage1-Foundations",
+        "label": "Ajtai Pigeonhole & Coordinate ℓ₂²≤m (M3, M5)",
+        "label_zh": "Ajtai 鸽巢短向量与坐标平方界（M3, M5 核心）",
+        "novelty_priority": "high",
+        "known_dead_end": false
+      },
+      {
+        "cell_id": "T2-C3",
+        "x": "Geometry-of-Numbers",
+        "y": "Stage2-Security-Reductions",
+        "label": "Minkowski Convex Body & λ₁ Bounds (S2.2)",
+        "label_zh": "Minkowski 凸体定理与最短向量 λ₁ 界（Stage 2）",
+        "novelty_priority": "high",
+        "known_dead_end": false
+      },
+      {
+        "cell_id": "T2-C4",
+        "x": "Crypto-Reduction",
+        "y": "Stage2-Security-Reductions",
+        "label": "CRHF→SIS & Search-to-Decision LWE (S2.1, S2.3)",
+        "label_zh": "抗碰撞哈希归约 & Search-to-Decision LWE（Stage 2）",
+        "novelty_priority": "frontier",
+        "known_dead_end": false
+      },
+      {
+        "cell_id": "T2-C5",
+        "x": "Crypto-Reduction",
+        "y": "Frontier-WorstCase",
+        "label": "Worst-Case GapSVP/SIVP → SIS/LWE (S2.4)",
+        "label_zh": "最坏情况 GapSVP/SIVP 格归约（前沿）",
+        "novelty_priority": "frontier",
+        "known_dead_end": false
+      }
+    ]
+  },
+  "obstructions": [
+    {
+      "obs_id": "OBS-T2-01",
+      "target_nodes": [
+        "M3",
+        "M5"
+      ],
+      "title": "Tight Pigeonhole Equality Counterexample ((B+1)^m = q^n)",
+      "title_zh": "鸽巢紧性反例：(B+1)^m = q^n 时零解（必须严格 <）",
+      "severity": "sharpness",
+      "naive_approach": "Weaken strict inequality q^n < (B+1)^m to q^n <= (B+1)^m in M3 pigeonhole step.",
+      "naive_approach_zh": "在 M3 鸽巢基数比较中忽略严格不等式 q^n < (B+1)^m。",
+      "failure_mechanism": "For A = I_2, m=n=2, q=3, B=2, (B+1)^m = 9 = q^n, yet exhaustive check of all 24 non-zero vectors in [-2,2]^2 yields 0 vectors in Λ_3^⊥(I_2).",
+      "failure_mechanism_zh": "取 A = I₂、m=n=2、q=3、B=2，满足 (B+1)^m = 9 = q^n，但穷举 [-2,2]² 全部 24 个非零向量在 Λ₃^⊥(I₂) 中恰有 0 个解。",
+      "bypass_requirement": "M3 must apply Fintype.exists_ne_map_eq_of_card_lt using strict card(Fin n → ZMod q) < card(Fin m → Fin (B+1)) with NeZero q.",
+      "bypass_requirement_zh": "M3 必须基于 NeZero q 严格证出 Fintype.card (Fin n → ZMod q) < Fintype.card (Fin m → Fin (B+1)) 再调鸽巢定理。",
+      "executable_witness": {
+        "kind": "counterexample",
+        "verified": true,
+        "repro_command": "python3 -m tools.obstruction_miner --track t2-crypto",
+        "summary": "A=I_2, q=3, B=2: q^n=9 == (B+1)^m=9, valid non-zero kernel vectors = 0",
+        "metrics": {
+          "n": 2,
+          "m": 2,
+          "q": 3,
+          "B": 2,
+          "q_pow_n": 9,
+          "box_card": 9,
+          "nonzero_solutions": 0
+        }
+      }
+    },
+    {
+      "obs_id": "OBS-T2-02",
+      "target_nodes": [
+        "M2",
+        "M5"
+      ],
+      "title": "Naive M2+M3 Chaining Trap (l1^2 = m^2 > m for M5)",
+      "title_zh": "M5 误用 M2 范数链陷阱（ℓ₁² = m² 严格弱于目标 ℓ₂² ≤ m）",
+      "severity": "trap",
+      "naive_approach": "Chain M3 (‖x‖∞ <= 1 => ‖x‖₁ <= m) into M2 (‖x‖₂² <= ‖x‖₁²) to prove M5 (‖x‖₂² <= m).",
+      "naive_approach_zh": "试图把 M3 的 ‖x‖∞ ≤ 1 转为 ‖x‖₁ ≤ m 再套 M2 的 ‖x‖₂² ≤ ‖x‖₁² 推 M5。",
+      "failure_mechanism": "Chaining M2 gives only ‖x‖₂² <= m^2, which fails to imply ‖x‖₂² <= m for every m >= 2 (e.g. m=4: m^2 = 16 vs target 4).",
+      "failure_mechanism_zh": "经由 M2 只能得到 ‖x‖₂² ≤ m²，对所有 m ≥ 2 都严格弱于 M5 的 ‖x‖₂² ≤ m（如 m=4 时 16 > 4），路线直接卡死。",
+      "bypass_requirement": "M5 must sum coordinate-wise (|x_i| <= 1 => |x_i|^2 <= 1) directly via Finset.sum_le_card_nsmul.",
+      "bypass_requirement_zh": "M5 必须直接由 M3 的逐坐标界 |x_i| ≤ 1 推出 |x_i|² ≤ 1 再按 Fin m 求和得 ‖x‖₂² ≤ m。",
+      "executable_witness": {
+        "kind": "extremal_positive",
+        "verified": true,
+        "repro_command": "python3 -m tools.obstruction_miner --track t2-crypto",
+        "summary": "Vector (1,1,1,1) in Z^4: true l2^2 = 4 <= m=4, but naive M2 l1^2 bound = 16 > 4",
+        "metrics": {
+          "m": 4,
+          "true_l2_sq": 4,
+          "naive_m2_l1_sq_bound": 16
+        }
+      }
+    },
+    {
+      "obs_id": "OBS-T2-03",
+      "target_nodes": [
+        "M4"
+      ],
+      "title": "LWE Mod-q Representative Wraparound Trap",
+      "title_zh": "LWE 模 q 代表元回绕陷阱（不能用 ZMod.val 直接加噪声）",
+      "severity": "implementation",
+      "naive_approach": "Try to bound noise directly using ZMod.val instead of lifting integer witnesses e1, e2 in ℤ.",
+      "naive_approach_zh": "试图在 ZMod q 内直接用 ZMod.val 估计噪声，而非在 ℤ 上保持整数见证 e = e₁ + e₂。",
+      "failure_mechanism": "For q=5, e1=e2=-1 (|e_i|<=1), ZMod.val(-1)=4 so naive representative sum is 8 >> B1+B2=2, whereas integer lift |e1+e2|=2 <= 2 succeeds via Int.natAbs_add_le.",
+      "failure_mechanism_zh": "取 q=5、e₁=e₂=-1 时，ZMod.val(-1)=4 导致模内代表元之和为 8 远超 B₁+B₂=2；必须在 ℤ 上直接构造 e=e₁+e₂ 并用 Int.natAbs_add_le。",
+      "bypass_requirement": "Construct e = e1 + e2 in ℤ, apply Int.natAbs_add_le + push_cast / ring in ZMod q.",
+      "bypass_requirement_zh": "在 ℤ 上取 e = e₁ + e₂，结合 Int.natAbs_add_le 与 Int.cast_add 直接闭合。",
+      "executable_witness": {
+        "kind": "kernel_trap",
+        "verified": true,
+        "repro_command": "python3 -m tools.obstruction_miner --track t2-crypto",
+        "summary": "q=5, e1=e2=-1: naive ZMod.val sum=8 > B1+B2=2, integer lift |e1+e2|=2 <= 2",
+        "metrics": {
+          "q": 5,
+          "naive_zmod_val_sum": 8,
+          "integer_lift_abs": 2
+        }
+      }
+    }
+  ]
+}
