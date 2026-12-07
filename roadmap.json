@@ -1,0 +1,93 @@
+{
+  "repo": "Deepmodeling-math/t2-crypto",
+  "problem": "Post-Quantum Lattice Cryptography: SIS & LWE Foundations and Reductions",
+  "tier": "T2-cryptography",
+  "lean_toolchain": "leanprover/lean4:v4.36.0",
+  "spec_files": [
+    "T2Crypto/Spec.lean",
+    "T2Crypto/Suggested.lean"
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Warmup Calibration (Zero Norms, Lattice Origin, Monotonicity)",
+      "file": "T2Crypto/Proofs/Warmup.lean",
+      "depends_on": [],
+      "declarations": [
+        "T2Crypto.Proofs.l1Norm_zero",
+        "T2Crypto.Proofs.l2NormSq_zero",
+        "T2Crypto.Proofs.zero_mem_qaryLattice",
+        "T2Crypto.Proofs.sis_monotone_bound",
+        "T2Crypto.Proofs.lwe_noise_free_is_sample"
+      ],
+      "status": "DONE",
+      "owner": "Osgood001"
+    },
+    {
+      "id": "M1",
+      "title": "q-ary Orthogonal Lattice Subgroup Closure",
+      "file": "T2Crypto/Proofs/M1_LatticeSubgroup.lean",
+      "depends_on": [
+        "M0"
+      ],
+      "declarations": [
+        "T2Crypto.Proofs.m1_qary_lattice_subgroup"
+      ],
+      "status": "OPEN",
+      "owner": null
+    },
+    {
+      "id": "M2",
+      "title": "Lattice Norm Inequalities (ℓ₂² ≤ ℓ₁² and ℓ∞ ≤ ℓ₁)",
+      "file": "T2Crypto/Proofs/M2_NormBounds.lean",
+      "depends_on": [
+        "M0"
+      ],
+      "declarations": [
+        "T2Crypto.Proofs.m2_norm_inequalities"
+      ],
+      "status": "OPEN",
+      "owner": null
+    },
+    {
+      "id": "M3",
+      "title": "Ajtai Pigeonhole Short Vector Existence in Λ_q^⊥(A)",
+      "file": "T2Crypto/Proofs/M3_PigeonholeSIS.lean",
+      "depends_on": [
+        "M1"
+      ],
+      "declarations": [
+        "T2Crypto.Proofs.m3_pigeonhole_sis_existence"
+      ],
+      "status": "OPEN",
+      "owner": null
+    },
+    {
+      "id": "M4",
+      "title": "LWE Additive Homomorphism & Noise Growth Bound",
+      "file": "T2Crypto/Proofs/M4_LWEHomomorphism.lean",
+      "depends_on": [
+        "M0"
+      ],
+      "declarations": [
+        "T2Crypto.Proofs.m4_lwe_linear_homomorphism"
+      ],
+      "status": "OPEN",
+      "owner": null
+    },
+    {
+      "id": "M5",
+      "title": "SIS Euclidean Existence Theorem (‖x‖₂² ≤ m for 2^m > q^n)",
+      "file": "T2Crypto/Proofs/M5_MainTheorem.lean",
+      "depends_on": [
+        "M2",
+        "M3"
+      ],
+      "declarations": [
+        "T2Crypto.Proofs.m5_sis_euclidean_existence"
+      ],
+      "status": "OPEN",
+      "owner": null
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+name = "t2_crypto"
+version = "0.1.0"
+keywords = ["math", "lean4", "cryptography", "lattice", "lwe", "sis"]
+defaultTargets = ["T2Crypto"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "T2Crypto"
+roots = ["T2Crypto"]

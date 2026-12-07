@@ -1,0 +1,58 @@
+name: T2Crypto Verification CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-spec-guard:
+    name: Static Anti-Cheat & Spec Immutability Guard
+    # Switch to `runs-on: [self-hosted, linux, lean4]` once offline self-hosted runner is live.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run static anti-cheat and spec immutability checks
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/verify_pr.py --mode static --base-ref "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/verify_pr.py --mode static
+          fi
+
+  lean-verify:
+    name: Lean 4 Build & Axiom Whitelist Check
+    needs: static-and-spec-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Lean 4, fetch Mathlib cache, and build T2Crypto
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-mathlib-cache: true
+          build: true
+          test: false
+          lint: false
+
+      - name: Run full proof & axiom whitelist verification
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/verify_pr.py --mode full --base-ref "origin/${{ github.base_ref }}" --require-lean
+          else
+            python3 scripts/verify_pr.py --mode full --require-lean
+          fi
