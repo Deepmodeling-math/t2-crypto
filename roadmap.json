@@ -189,7 +189,15 @@
           ]
         }
       ],
-      "reductions": [],
+      "reductions": [
+        {
+          "decl": "T2Crypto.Proofs.M5_reduce",
+          "children": [
+            "T2Crypto.M3_PigeonholeSISExistenceProp",
+            "T2Crypto.Subproblems.M5_InfOneImpliesL2SqLeMProp"
+          ]
+        }
+      ],
       "status": "OPEN",
       "owner": null
     }
